@@ -1,0 +1,1075 @@
+Trechos do roteiro do modulo (docs/roteiro-modulo/roteiro-modulo.pdf),
+em texto puro, para copiar e colar sem perder as quebras de linha.
+Os numeros [N] seguem a ordem em que os trechos aparecem no PDF.
+
+========================================================================
+[1] Antes de começar / O código
+========================================================================
+cd ~
+
+========================================================================
+[2] Antes de começar / O código
+========================================================================
+git clone -b estagio/adc-fft https://github.com/nicassiosantos/morphe.git meu-modulo
+
+========================================================================
+[3] Antes de começar / O código
+========================================================================
+cd meu-modulo
+
+========================================================================
+[4] Antes de começar / O código
+========================================================================
+git switch -c modulo-soma-teste
+
+========================================================================
+[5] Antes de começar / O código
+========================================================================
+git diff estagio/adc-fft origin/estagio/modulo-soma-adc-fft -- Quartus/ghrd_top.v
+
+========================================================================
+[6] Antes de começar / O código
+========================================================================
+git show origin/estagio/modulo-soma-adc-fft:Quartus/soma_core.v > Quartus/soma_core.v
+
+========================================================================
+[7] Antes de começar / O código
+========================================================================
+git show origin/estagio/modulo-soma-adc-fft:docs/roteiro-modulo/trechos.txt
+
+========================================================================
+[8] Antes de começar / Sem placa no seu computador
+========================================================================
+cd ~
+
+========================================================================
+[9] Antes de começar / Sem placa no seu computador
+========================================================================
+tar czf grupo1.tar.gz --exclude=db --exclude=incremental_db --exclude=.morphe-estado meu-modulo
+
+========================================================================
+[10] Antes de começar / Sem placa no seu computador
+========================================================================
+hostname -I
+
+========================================================================
+[11] Antes de começar / Sem placa no seu computador
+========================================================================
+scp ~/grupo1.tar.gz alunopds@IP:~/
+
+========================================================================
+[12] Antes de começar / Sem placa no seu computador
+========================================================================
+mkdir -p ~/grupo1
+
+========================================================================
+[13] Antes de começar / Sem placa no seu computador
+========================================================================
+tar xzf ~/grupo1.tar.gz -C ~/grupo1
+
+========================================================================
+[14] Antes de começar / Sem placa no seu computador
+========================================================================
+cd ~/grupo1/meu-modulo
+
+========================================================================
+[15] Antes de começar / Sem placa no seu computador
+========================================================================
+./morphe-up.sh --setup-ssh --board PLACA
+
+========================================================================
+[16] Parte A --- criar o módulo e testá-lo sozinho / A2 Escrever o soma_core.v
+========================================================================
+module soma_core #(
+    parameter DATA_WIDTH = 32
+)(
+    input  wire [DATA_WIDTH-1:0] a,     // Q15.16
+    input  wire [DATA_WIDTH-1:0] b,     // Q15.16
+    output wire [DATA_WIDTH-1:0] y      // Q15.16, saturado
+);
+    // os limites de 32 bits com sinal, escritos em 33 bits
+    localparam signed [DATA_WIDTH:0] MAXV = {2'b00, {(DATA_WIDTH-1){1'b1}}};  //  2^31 - 1
+    localparam signed [DATA_WIDTH:0] MINV = {2'b11, {(DATA_WIDTH-1){1'b0}}};  // -2^31
+
+    // estende o sinal para 33 bits e soma: aqui nao ha estouro
+    wire signed [DATA_WIDTH:0] soma_larga =
+        $signed({a[DATA_WIDTH-1], a}) + $signed({b[DATA_WIDTH-1], b});
+
+    // volta para 32 bits, saturando
+    assign y = (soma_larga > MAXV) ? MAXV[DATA_WIDTH-1:0] :
+               (soma_larga < MINV) ? MINV[DATA_WIDTH-1:0] :
+                                     soma_larga[DATA_WIDTH-1:0];
+endmodule
+
+========================================================================
+[17] Parte A --- criar o módulo e testá-lo sozinho / A4 Ligar o módulo no topo: ghrd_top.v
+========================================================================
+// --- teste isolado do nucleo (roteiro, Parte A): tres PIOs de 32 bits ---
+wire [31:0] soma_teste_a;    // HPS -> FPGA
+wire [31:0] soma_teste_b;    // HPS -> FPGA
+wire [31:0] soma_teste_y;    // FPGA -> HPS
+
+========================================================================
+[18] Parte A --- criar o módulo e testá-lo sozinho / A4 Ligar o módulo no topo: ghrd_top.v
+========================================================================
+    .soma_teste_a_export     (soma_teste_a),
+    .soma_teste_b_export     (soma_teste_b),
+    .soma_teste_y_export     (soma_teste_y),
+
+========================================================================
+[19] Parte A --- criar o módulo e testá-lo sozinho / A4 Ligar o módulo no topo: ghrd_top.v
+========================================================================
+soma_core #(
+    .DATA_WIDTH (32)
+) soma_core_teste (
+    .a (soma_teste_a),
+    .b (soma_teste_b),
+    .y (soma_teste_y)
+);
+
+========================================================================
+[20] Parte A --- criar o módulo e testá-lo sozinho / A5 Compilar, gerar o hps_0.h e gravar a placa
+========================================================================
+python3 gen_hps_header.py
+
+========================================================================
+[21] Parte A --- criar o módulo e testá-lo sozinho / A5 Compilar, gerar o hps_0.h e gravar a placa
+========================================================================
+git checkout origin/estagio/modulo-soma-adc-fft -- C/devmem.c C/Makefile morphe-up.sh
+
+========================================================================
+[22] Parte A --- criar o módulo e testá-lo sozinho / A5 Compilar, gerar o hps_0.h e gravar a placa
+========================================================================
+./morphe-up.sh --cable 'CABO' --board PLACA --deploy
+
+========================================================================
+[23] Parte A --- criar o módulo e testá-lo sozinho / A5 Compilar, gerar o hps_0.h e gravar a placa
+========================================================================
+jtagconfig
+
+========================================================================
+[24] Parte A --- criar o módulo e testá-lo sozinho / A5 Compilar, gerar o hps_0.h e gravar a placa
+========================================================================
+ls /dev/ttyUSB*
+
+========================================================================
+[25] Parte A --- criar o módulo e testá-lo sozinho / A5 Compilar, gerar o hps_0.h e gravar a placa
+========================================================================
+screen /dev/ttyUSB0 115200
+
+========================================================================
+[26] Parte A --- criar o módulo e testá-lo sozinho / A5 Compilar, gerar o hps_0.h e gravar a placa
+========================================================================
+./morphe-up.sh --cable 'DE-SoC [1-2]' --board de1soc-02 --deploy
+
+========================================================================
+[27] Parte A --- criar o módulo e testá-lo sozinho / A5 Compilar, gerar o hps_0.h e gravar a placa
+========================================================================
+    ok   servidor compilado na placa
+==> (re)iniciando o servidor
+    ok   servidor no ar na porta 5000
+    ok   a placa confirmou o bitstream (assinatura MRPH): o cabo DE-SoC [1-1] esta nela
+==> verificando a plataforma (morphe_ping)
+[1] TCP reachable
+[2] Protocolo Morphe respondendo
+[3] Captura do ADC (64 amostras do CH0 a 20 kHz)
+[4] FFT com impulso (x = δ[n] → |X[k]| constante)
+Todos os 4 testes passaram. Morphe está operacional.
+    ok   os quatro testes passaram
+
+========================================================================
+[28] Parte A --- criar o módulo e testá-lo sozinho / A6 Testar pela serial
+========================================================================
+screen /dev/ttyUSB0 115200
+
+========================================================================
+[29] Parte A --- criar o módulo e testá-lo sozinho / A6 Testar pela serial
+========================================================================
+cd ~/morphe
+
+========================================================================
+[30] Parte A --- criar o módulo e testá-lo sozinho / A6 Testar pela serial
+========================================================================
+./devmem 0xFF200150 32 0x00018000
+
+========================================================================
+[31] Parte A --- criar o módulo e testá-lo sozinho / A6 Testar pela serial
+========================================================================
+./devmem 0xFF200160 32 0x00024000
+
+========================================================================
+[32] Parte A --- criar o módulo e testá-lo sozinho / A6 Testar pela serial
+========================================================================
+./devmem 0xFF200170
+
+========================================================================
+[33] Parte A --- criar o módulo e testá-lo sozinho / A6 Testar pela serial
+========================================================================
+python3 -c "print(hex(round(1.5 * 65536) & 0xFFFFFFFF))"
+
+========================================================================
+[34] Parte A --- criar o módulo e testá-lo sozinho / A6 Testar pela serial
+========================================================================
+python3 -c "v = 0xFFFF8000; print((v - 2**32 if v >> 31 else v) / 65536)"
+
+========================================================================
+[35] Parte A --- criar o módulo e testá-lo sozinho / A6 Testar pela serial
+========================================================================
+root@de1soc-02:~/morphe# ./devmem 0xFF200150 32 0x00018000
+root@de1soc-02:~/morphe# ./devmem 0xFF200160 32 0x00024000
+root@de1soc-02:~/morphe# ./devmem 0xFF200170
+0x0003C000
+root@de1soc-02:~/morphe# ./devmem 0xFF200150 32 0xFFFF0000; ./devmem 0xFF200160 32 0x00008000; ./devmem 0xFF200170
+0xFFFF8000
+root@de1soc-02:~/morphe# ./devmem 0xFF200150 32 0x00640000; ./devmem 0xFF200160 32 0xFF9C0000; ./devmem 0xFF200170
+0x00000000
+root@de1soc-02:~/morphe# ./devmem 0xFF200150 32 0x75300000; ./devmem 0xFF200160 32 0x75300000; ./devmem 0xFF200170
+0x7FFFFFFF
+root@de1soc-02:~/morphe# ./devmem 0xFF200150 32 0x8AD00000; ./devmem 0xFF200160 32 0x8AD00000; ./devmem 0xFF200170
+0x80000000
+
+========================================================================
+[36] Parte B --- integrar ao Morphe / B2 O circuito: soma.v
+========================================================================
+git show origin/estagio/modulo-soma-adc-fft:Quartus/soma.v > Quartus/soma.v
+
+========================================================================
+[37] Parte B --- integrar ao Morphe / B2 O circuito: soma.v
+========================================================================
+// =============================================================================
+// =============================================================================
+// soma.v -- soma de dois sinais, amostra a amostra: y[n] = a[n] + b[n].
+//
+// Modulo de exemplo do roteiro "Como adicionar um modulo ao Morphe"
+// (docs/roteiro-modulo). A conta e trivial de proposito: o que interessa e o
+// caminho inteiro -- memorias, PIOs, servidor e cliente --, que e o mesmo de
+// qualquer acelerador.
+//
+// Como conversa com o resto:
+//   - tres memorias de porta dupla do Platform Designer (soma_a, soma_b,
+//     soma_y), 1024 palavras de 32 bits cada. O HPS escreve a e b e le y pela
+//     porta s2; este modulo usa a porta s1, exportada para o ghrd_top;
+//   - dois PIOs: soma_start (HPS -> FPGA) e soma_done (FPGA -> HPS).
+//
+// Protocolo de start/done, o mesmo da FFT (fft_wrapper.v):
+//   1. o HPS escreve as entradas e poe start = 1 (borda de subida dispara);
+//   2. o modulo processa SEMPRE N_SAMPLES amostras (o servidor completa com
+//      zeros o que o cliente nao mandou) e entao poe done = 1;
+//   3. o HPS le a saida e poe start = 0; com start em 0, done volta a 0.
+//
+// A conta (Q15.16, com saturacao) fica no soma_core.v; este modulo so le a[n]
+// e b[n] das memorias, passa pelo nucleo e grava y[n].
+//
+// Leitura e escrita das memorias: os mesmos memory_read_controller e
+// memory_write_controller que o fft_wrapper.v usa. Cada leitura
+// custa 6 ciclos e cada escrita 4, contando a ida e a volta pela maquina de
+// estados; a e b sao lidas em paralelo, por dois controladores. Uma amostra
+// custa 12 ciclos: 1024 amostras em 12 289 ciclos, ~0,25 ms a 50 MHz.
+// =============================================================================
+
+`timescale 1 ns / 1 ps
+
+module soma #(
+    parameter DATA_WIDTH  = 32,
+    parameter N_SAMPLES   = 1024,
+    parameter ADDR_N_BITS = 10
+)(
+    input  wire                     clk,
+    input  wire                     reset_n,
+    input  wire                     start,
+    output reg                      done,
+
+    // --- memoria da entrada a[n] (so leitura) ---
+    input  wire [DATA_WIDTH-1:0]    a_sram_readdata,
+    output wire [ADDR_N_BITS-1:0]   a_sram_address,
+    output wire                     a_sram_chipselect,
+    output wire                     a_sram_clken,
+    output wire                     a_sram_write,
+
+    // --- memoria da entrada b[n] (so leitura) ---
+    input  wire [DATA_WIDTH-1:0]    b_sram_readdata,
+    output wire [ADDR_N_BITS-1:0]   b_sram_address,
+    output wire                     b_sram_chipselect,
+    output wire                     b_sram_clken,
+    output wire                     b_sram_write,
+
+    // --- memoria da saida y[n] (so escrita) ---
+    output wire [ADDR_N_BITS-1:0]   y_sram_address,
+    output wire [DATA_WIDTH-1:0]    y_sram_wdata,
+    output wire                     y_sram_chipselect,
+    output wire                     y_sram_clken,
+    output wire                     y_sram_write
+);
+
+    localparam [2:0] S_IDLE       = 3'd0;
+    localparam [2:0] S_READ       = 3'd1;  // pede a[n] e b[n]
+    localparam [2:0] S_WAIT_READ  = 3'd2;
+    localparam [2:0] S_WRITE      = 3'd3;  // grava y[n]
+    localparam [2:0] S_WAIT_WRITE = 3'd4;
+    localparam [2:0] S_DONE       = 3'd5;
+
+    reg [2:0] state;
+    reg [ADDR_N_BITS-1:0] n;    // amostra corrente
+
+    // start dispara na borda de subida: um start que ficou em 1 da rodada
+    // anterior nao dispara outra.
+    reg start_d;
+    wire start_pulse = start & ~start_d;
+    always @(posedge clk or negedge reset_n) begin
+        if (!reset_n) start_d <= 1'b0;
+        else          start_d <= start;
+    end
+
+    // --- controle das memorias ---
+    reg                     rd_start;
+    wire [DATA_WIDTH-1:0]   a_data, b_data;
+    wire                    a_done, b_done;
+
+    reg                     wr_start;
+    reg  [DATA_WIDTH-1:0]   wr_data;
+    wire                    wr_done;
+
+    // --- a conta: o mesmo nucleo testado sozinho na Parte A do roteiro ---
+    wire [DATA_WIDTH-1:0] soma_sat;
+
+    soma_core #(.DATA_WIDTH(DATA_WIDTH)) u_conta (
+        .a (a_data),
+        .b (b_data),
+        .y (soma_sat)
+    );
+
+    always @(posedge clk or negedge reset_n) begin
+        if (!reset_n) begin
+            state    <= S_IDLE;
+            done     <= 1'b0;
+            n        <= 0;
+            rd_start <= 1'b0;
+            wr_start <= 1'b0;
+            wr_data  <= 0;
+        end else begin
+            rd_start <= 1'b0;
+            wr_start <= 1'b0;
+
+            case (state)
+                S_IDLE: begin
+                    done <= 1'b0;
+                    if (start_pulse) begin
+                        n     <= 0;
+                        state <= S_READ;
+                    end
+                end
+
+                // Os dois controladores recebem o mesmo endereco e o mesmo
+                // pulso, e terminam no mesmo ciclo.
+                S_READ: begin
+                    rd_start <= 1'b1;
+                    state    <= S_WAIT_READ;
+                end
+
+                S_WAIT_READ: begin
+                    if (a_done && b_done) begin
+                        wr_data <= soma_sat;
+                        state   <= S_WRITE;
+                    end
+                end
+
+                S_WRITE: begin
+                    wr_start <= 1'b1;
+                    state    <= S_WAIT_WRITE;
+                end
+
+                S_WAIT_WRITE: begin
+                    if (wr_done) begin
+                        if (n == N_SAMPLES - 1) begin
+                            state <= S_DONE;
+                        end else begin
+                            n     <= n + 1'b1;
+                            state <= S_READ;
+                        end
+                    end
+                end
+
+                // done fica em 1 ate o HPS baixar o start.
+                S_DONE: begin
+                    done <= 1'b1;
+                    if (!start) state <= S_IDLE;
+                end
+
+                default: state <= S_IDLE;
+            endcase
+        end
+    end
+
+    // --- controladores de memoria: os mesmos do fft_wrapper.v ---
+    memory_read_controller #(
+        .DATA_WIDTH         (DATA_WIDTH),
+        .MEM_ADDRESS_N_BITS (ADDR_N_BITS)
+    ) u_rd_a (
+        .clk (clk), .reset_n (reset_n),
+        .start_read    (rd_start),
+        .sram_readdata (a_sram_readdata),
+        .data_addr     (n),
+        .mem_write     (a_sram_write),
+        .data_out      (a_data),
+        .mem_address   (a_sram_address),
+        .read_done     (a_done),
+        .clken         (a_sram_clken),
+        .chipselect    (a_sram_chipselect)
+    );
+
+    memory_read_controller #(
+        .DATA_WIDTH         (DATA_WIDTH),
+        .MEM_ADDRESS_N_BITS (ADDR_N_BITS)
+    ) u_rd_b (
+        .clk (clk), .reset_n (reset_n),
+        .start_read    (rd_start),
+        .sram_readdata (b_sram_readdata),
+        .data_addr     (n),
+        .mem_write     (b_sram_write),
+        .data_out      (b_data),
+        .mem_address   (b_sram_address),
+        .read_done     (b_done),
+        .clken         (b_sram_clken),
+        .chipselect    (b_sram_chipselect)
+    );
+
+    memory_write_controller #(
+        .DATA_WIDTH         (DATA_WIDTH),
+        .MEM_ADDRESS_N_BITS (ADDR_N_BITS)
+    ) u_wr_y (
+        .clk (clk), .reset_n (reset_n),
+        .start_write  (wr_start),
+        .data_in_addr (n),
+        .data_in      (wr_data),
+        .write_done   (wr_done),
+        .mem_address  (y_sram_address),
+        .mem_wdata    (y_sram_wdata),
+        .mem_write    (y_sram_write),
+        .clken        (y_sram_clken),
+        .chipselect   (y_sram_chipselect)
+    );
+
+endmodule
+
+========================================================================
+[38] Parte B --- integrar ao Morphe / B2 O circuito: soma.v
+========================================================================
+wire [DATA_WIDTH-1:0] soma_sat;
+
+soma_core #(.DATA_WIDTH(DATA_WIDTH)) u_conta (
+    .a (a_data),        // a[n], vindo da memoria
+    .b (b_data),        // b[n], vindo da memoria
+    .y (soma_sat)       // vai para a memoria de y
+);
+
+========================================================================
+[39] Parte B --- integrar ao Morphe / B4 O topo e a compilação
+========================================================================
+// --- SOMA (modulo de exemplo do roteiro: y[n] = a[n] + b[n], soma.v) ---
+localparam SOMA_DATA_WIDTH = 32;
+localparam SOMA_ADDR_WIDTH = 10;        // 1024 amostras
+localparam SOMA_N_SAMPLES  = 1024;
+
+========================================================================
+[40] Parte B --- integrar ao Morphe / B4 O topo e a compilação
+========================================================================
+// --- Controle (PIOs) ---
+wire                              soma_start;      // HPS -> FPGA
+wire                              soma_done;       // FPGA -> HPS
+
+// --- SRAM a[n]: o HPS escreve, o soma.v le ---
+wire [SOMA_ADDR_WIDTH-1:0]        soma_a_address;
+wire                              soma_a_clken;
+wire                              soma_a_chipselect;
+wire                              soma_a_write;
+wire [SOMA_DATA_WIDTH-1:0]        soma_a_readdata;
+wire [SOMA_DATA_WIDTH-1:0]        soma_a_writedata;
+wire [3:0]                        soma_a_byteenable = 4'b1111;
+
+// --- SRAM b[n]: o HPS escreve, o soma.v le ---
+wire [SOMA_ADDR_WIDTH-1:0]        soma_b_address;
+wire                              soma_b_clken;
+wire                              soma_b_chipselect;
+wire                              soma_b_write;
+wire [SOMA_DATA_WIDTH-1:0]        soma_b_readdata;
+wire [SOMA_DATA_WIDTH-1:0]        soma_b_writedata;
+wire [3:0]                        soma_b_byteenable = 4'b1111;
+
+// --- SRAM y[n]: o soma.v escreve, o HPS le ---
+wire [SOMA_ADDR_WIDTH-1:0]        soma_y_address;
+wire                              soma_y_clken;
+wire                              soma_y_chipselect;
+wire                              soma_y_write;
+wire [SOMA_DATA_WIDTH-1:0]        soma_y_readdata;
+wire [SOMA_DATA_WIDTH-1:0]        soma_y_writedata;
+wire [3:0]                        soma_y_byteenable = 4'b1111;
+
+========================================================================
+[41] Parte B --- integrar ao Morphe / B4 O topo e a compilação
+========================================================================
+    .soma_start_export       (soma_start),
+    .soma_done_export        (soma_done),
+
+    .soma_a_address          (soma_a_address),
+    .soma_a_clken            (soma_a_clken),
+    .soma_a_chipselect       (soma_a_chipselect),
+    .soma_a_write            (soma_a_write),
+    .soma_a_readdata         (soma_a_readdata),
+    .soma_a_writedata        (soma_a_writedata),
+    .soma_a_byteenable       (soma_a_byteenable),
+
+    .soma_b_address          (soma_b_address),
+    .soma_b_clken            (soma_b_clken),
+    .soma_b_chipselect       (soma_b_chipselect),
+    .soma_b_write            (soma_b_write),
+    .soma_b_readdata         (soma_b_readdata),
+    .soma_b_writedata        (soma_b_writedata),
+    .soma_b_byteenable       (soma_b_byteenable),
+
+    .soma_y_address          (soma_y_address),
+    .soma_y_clken            (soma_y_clken),
+    .soma_y_chipselect       (soma_y_chipselect),
+    .soma_y_write            (soma_y_write),
+    .soma_y_readdata         (soma_y_readdata),
+    .soma_y_writedata        (soma_y_writedata),
+    .soma_y_byteenable       (soma_y_byteenable),
+
+========================================================================
+[42] Parte B --- integrar ao Morphe / B4 O topo e a compilação
+========================================================================
+soma #(
+    .DATA_WIDTH  (SOMA_DATA_WIDTH),
+    .N_SAMPLES   (SOMA_N_SAMPLES),
+    .ADDR_N_BITS (SOMA_ADDR_WIDTH)
+) soma_inst (
+    .clk     (CLOCK_50),
+    .reset_n (hps_fpga_reset_n),
+
+    // PIOs de controle (Platform Designer)
+    .start   (soma_start),          // HPS -> FPGA
+    .done    (soma_done),           // FPGA -> HPS
+
+    // a[n]: porta s1 da memoria soma_a
+    .a_sram_readdata   (soma_a_readdata),
+    .a_sram_address    (soma_a_address),
+    .a_sram_chipselect (soma_a_chipselect),
+    .a_sram_clken      (soma_a_clken),
+    .a_sram_write      (soma_a_write),
+
+    // b[n]: porta s1 da memoria soma_b
+    .b_sram_readdata   (soma_b_readdata),
+    .b_sram_address    (soma_b_address),
+    .b_sram_chipselect (soma_b_chipselect),
+    .b_sram_clken      (soma_b_clken),
+    .b_sram_write      (soma_b_write),
+
+    // y[n]: porta s1 da memoria soma_y
+    .y_sram_address    (soma_y_address),
+    .y_sram_wdata      (soma_y_writedata),
+    .y_sram_chipselect (soma_y_chipselect),
+    .y_sram_clken      (soma_y_clken),
+    .y_sram_write      (soma_y_write)
+);
+
+========================================================================
+[43] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+git checkout origin/estagio/modulo-soma-adc-fft -- C/morphe_server.c C/morphe_protocol.h
+
+========================================================================
+[44] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+git checkout origin/estagio/modulo-soma-adc-fft -- C/morphe_config.h C/address_map_arm.h
+
+========================================================================
+[45] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+g_soma_a         = (int32_t *)((char *)g_fpga_virt + SOMA_A_BASE);              /* ponte larga */
+g_pio_soma_start = (volatile uint32_t *)((char *)g_lw_virt + SOMA_START_BASE);  /* ponte leve  */
+
+g_soma_a[i] = valor;        /* escreve a palavra i da memoria */
+*g_pio_soma_start = 1;      /* liga o start */
+
+========================================================================
+[46] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+#define MORPHE_OP_SOMA     9U   /* y = a + b (soma.v), modulo de exemplo do roteiro */
+
+========================================================================
+[47] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+ *   SOMA     -> n_x amostras de a, seguidas de n_h amostras de b (int32
+ *               Q15.16). n_x == n_h, de 1 a MORPHE_SOMA_N_MAX. A
+ *               resposta traz n_x amostras de y = a + b (int32 Q15.16),
+ *               saturada em 32 bits.
+
+========================================================================
+[48] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+/* ---- SOMA (modulo de exemplo do roteiro: y = a + b, soma.v) ------------ */
+
+/* O soma.v processa SEMPRE MORPHE_SOMA_N_MAX amostras (N_SAMPLES do
+ * Verilog); o servidor completa com zeros e devolve so as n pedidas. As
+ * memorias soma_a, soma_b e soma_y tem 1024 palavras de 32 bits cada. */
+#define MORPHE_SOMA_N_MAX       1024
+
+========================================================================
+[49] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+/* Ate 0x42FFF desde o modulo soma (soma_a/b/y em 0x40000-0x42FFF). Cresce
+ * quando uma memoria nova passa do fim: o _Static_assert do servidor avisa. */
+#define FPGA_ONCHIP_SPAN       0x0004FFFF
+
+========================================================================
+[50] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+/* A soma, como o ADC, so entra quando o hps_0.h foi gerado de um .sopcinfo
+ * que a tem (tres memorias e dois PIOs). A protecao contra bitstream antigo
+ * e o sysid, que o servidor ja le por causa do ADC: por isso MORPHE_TEM_ADC
+ * tambem e exigido. */
+#if defined(SOMA_A_BASE) && defined(SOMA_B_BASE) && defined(SOMA_Y_BASE) && \
+    defined(SOMA_START_BASE) && defined(SOMA_DONE_BASE) && MORPHE_TEM_ADC
+#define MORPHE_TEM_SOMA 1
+#define _MORPHE_END_SOMA \
+    _MORPHE_MAX3( \
+        _MORPHE_END(SOMA_A_BASE, SOMA_A_SPAN), \
+        _MORPHE_END(SOMA_B_BASE, SOMA_B_SPAN), \
+        _MORPHE_END(SOMA_Y_BASE, SOMA_Y_SPAN))
+#else
+#define MORPHE_TEM_SOMA 0
+#define _MORPHE_END_SOMA 0
+#endif
+
+#define MORPHE_ONCHIP_MMAP_SPAN \
+    _MORPHE_ROUND_UP(_MORPHE_MAX3(_MORPHE_END_FFT, _MORPHE_END_ADC, _MORPHE_END_SOMA), \
+                     _MORPHE_PAGE_SIZE)
+
+========================================================================
+[51] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+#if MORPHE_TEM_SOMA
+_Static_assert(SOMA_A_SPAN      >= MORPHE_SOMA_N_MAX * (int)sizeof(int32_t), "Erro");
+_Static_assert(SOMA_B_SPAN      >= MORPHE_SOMA_N_MAX * (int)sizeof(int32_t), "Erro");
+_Static_assert(SOMA_Y_SPAN      >= MORPHE_SOMA_N_MAX * (int)sizeof(int32_t), "Erro");
+#endif
+
+========================================================================
+[52] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+#if MORPHE_TEM_SOMA
+static int32_t           *g_soma_a          = NULL;
+static int32_t           *g_soma_b          = NULL;
+static int32_t           *g_soma_y          = NULL;
+static volatile uint32_t *g_pio_soma_start  = NULL;
+static volatile uint32_t *g_pio_soma_done   = NULL;
+#endif
+
+========================================================================
+[53] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+        case MORPHE_OP_SOMA: return "soma";
+
+========================================================================
+[54] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+#if MORPHE_TEM_SOMA
+    /* memorias: janela da ponte h2f (FPGA_ONCHIP_BASE) + offset do hps_0.h;
+     * PIOs: janela da ponte lightweight (LW_BRIDGE_BASE) + offset */
+    g_soma_a         = (int32_t *)((char *)g_fpga_virt + SOMA_A_BASE);
+    g_soma_b         = (int32_t *)((char *)g_fpga_virt + SOMA_B_BASE);
+    g_soma_y         = (int32_t *)((char *)g_fpga_virt + SOMA_Y_BASE);
+    g_pio_soma_start = (volatile uint32_t *)((char *)g_lw_virt + SOMA_START_BASE);
+    g_pio_soma_done  = (volatile uint32_t *)((char *)g_lw_virt + SOMA_DONE_BASE);
+#endif
+
+========================================================================
+[55] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+#if MORPHE_TEM_SOMA
+        if (g_sysid[1] == SYSID_QSYS_TIMESTAMP) *g_pio_soma_start = 0;
+#endif
+
+========================================================================
+[56] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+/* SOMA: y = a + b no soma.v. Payload: a (n_x palavras) e depois b (n_h
+ * palavras), int32 Q15.16 big-endian. O hardware processa sempre
+ * MORPHE_SOMA_N_MAX amostras: o que o cliente nao mandou vai como zero.
+ * O molde e a handle_fft(): recebe, escreve nas memorias, dispara, le. */
+#if !MORPHE_TEM_SOMA
+static int handle_soma(int sock, uint16_t dtype, uint32_t n_a, uint32_t n_b) {
+    (void) dtype; (void) n_a; (void) n_b;
+    LOG("SOMA request recusado: servidor compilado sem a soma");
+    return send_error(sock, MORPHE_OP_SOMA, MORPHE_STATUS_BAD_OPCODE,
+                      "SOMA: este servidor foi compilado sem a soma (o hps_0.h nao tem "
+                      "soma_a: gere o soc_system e rode gen_hps_header.py)");
+}
+#else
+static int handle_soma(int sock, uint16_t dtype, uint32_t n_a, uint32_t n_b) {
+    LOG("SOMA request: dtype=%u, n_a=%u, n_b=%u", dtype, n_a, n_b);
+
+    if (!fpga_preparada()) return recusar_sem_fpga(sock, MORPHE_OP_SOMA, "SOMA");
+
+    /* Sem esta conferencia, um servidor novo numa placa com o bitstream
+     * antigo escreveria em 0x40000, onde nao ha memoria -- e acesso a
+     * endereco sem escravo trava o barramento do HPS. */
+    uint32_t ts = g_sysid[1];
+    if (ts != SYSID_QSYS_TIMESTAMP) {
+        char msg[192];
+        snprintf(msg, sizeof msg,
+                 "SOMA: o bitstream na FPGA (sysid %u) nao e o deste servidor (%u) -- "
+                 "rode ./morphe-up.sh com o .sof que tem a soma", ts, SYSID_QSYS_TIMESTAMP);
+        LOG("  -> %s", msg);
+        return send_error(sock, MORPHE_OP_SOMA, MORPHE_STATUS_FPGA_NAO_PREPARADA, msg);
+    }
+
+    if (dtype != MORPHE_DTYPE_INT32)
+        return send_error(sock, MORPHE_OP_SOMA, MORPHE_STATUS_BAD_DTYPE, "SOMA: use int32 (Q15.16)");
+    if (n_a == 0 || n_a > MORPHE_SOMA_N_MAX || n_b != n_a) {
+        char msg[96];
+        snprintf(msg, sizeof msg, "SOMA: a e b com o mesmo tamanho, de 1 a %d",
+                 MORPHE_SOMA_N_MAX);
+        return send_error(sock, MORPHE_OP_SOMA, MORPHE_STATUS_BAD_SIZE, msg);
+    }
+    uint32_t n = n_a;
+
+    /* 1. recebe a e b */
+    static uint8_t rx_buf[2 * MORPHE_SOMA_N_MAX * 4];
+    if (recv_exact(sock, rx_buf, (size_t) 2 * n * 4) < 0) return -1;
+
+    /* 2. escreve nas memorias da FPGA (porta s2), completando com zeros */
+    for (uint32_t i = 0; i < MORPHE_SOMA_N_MAX; i++)
+        g_soma_a[i] = (i < n) ? i32_from_be(rx_buf + i * 4) : 0;
+    for (uint32_t i = 0; i < MORPHE_SOMA_N_MAX; i++)
+        g_soma_b[i] = (i < n) ? i32_from_be(rx_buf + (n + i) * 4) : 0;
+
+    /* 3. dispara (borda de subida no start) e espera o done */
+    *g_pio_soma_start = 0;
+    usleep(1);
+    *g_pio_soma_start = 1;
+    if (wait_done(g_pio_soma_done, FPGA_DONE_TIMEOUT_MS) < 0) {
+        *g_pio_soma_start = 0;
+        return send_error(sock, MORPHE_OP_SOMA, MORPHE_STATUS_FPGA_TIMEOUT, "SOMA: timeout");
+    }
+    *g_pio_soma_start = 0;      /* com start em 0, o soma.v volta ao repouso */
+
+    /* 4. le a saida e responde */
+    static uint8_t tx_buf[MORPHE_SOMA_N_MAX * 4];
+    for (uint32_t i = 0; i < n; i++) i32_to_be(tx_buf + i * 4, g_soma_y[i]);
+
+    uint8_t hdr[MORPHE_HEADER_SIZE];
+    build_resp_header(hdr, MORPHE_OP_SOMA, MORPHE_DTYPE_INT32, MORPHE_STATUS_OK, n);
+    if (send_all(sock, hdr, sizeof hdr) < 0) return -1;
+    if (send_all(sock, tx_buf, (size_t) n * 4) < 0) return -1;
+
+    LOG("  -> SOMA OK: n=%u", n);
+    return 0;
+}
+#endif
+
+========================================================================
+[57] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+    int preparada = fpga_preparada();
+    int adc_ok = 0, soma_ok = 0;
+#if MORPHE_TEM_ADC
+    adc_ok = preparada && g_sysid[1] == SYSID_QSYS_TIMESTAMP;
+#endif
+#if MORPHE_TEM_SOMA
+    soma_ok = adc_ok;          /* o mesmo bitstream, o mesmo sysid */
+#endif
+
+    char body[512];
+    int body_len = snprintf(body, sizeof body,
+        "service=morphe\nversion=%u\nhostname=%s\nfft_n=%d\nfft_data_bits=%d\n"
+        "fft_frac_bits=%d\nadc_n_max=%d\nadc_fs_max=%d\n"
+        "adc_fs_min=%d\nsoma_n_max=%d\nuptime_s=%ld\nfpga_preparada=%d\nfpga_assinatura=%d\n",
+        MORPHE_VERSION, g_hostname, MORPHE_FFT_N, MORPHE_FFT_DATA_BITS,
+        MORPHE_FFT_FRAC_BITS,
+        adc_ok ? MORPHE_ADC_N_MAX : 0,
+        MORPHE_ADC_CLK_HZ / MORPHE_ADC_DIV_MIN, MORPHE_ADC_CLK_HZ / MORPHE_ADC_DIV_MAX,
+        soma_ok ? MORPHE_SOMA_N_MAX : 0,
+        uptime_s, preparada, fpga_tem_assinatura());
+
+========================================================================
+[58] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+        case MORPHE_OP_SOMA: handle_soma(sock, dtype, n_x, n_h); break;
+
+========================================================================
+[59] Parte B --- integrar ao Morphe / B5 O servidor C, na placa
+========================================================================
+./morphe-up.sh --cable 'CABO' --board PLACA --deploy
+
+========================================================================
+[60] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+git checkout origin/estagio/modulo-soma-adc-fft -- Python/morphe_protocol.py Python/morphe_config.py
+
+========================================================================
+[61] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+git checkout origin/estagio/modulo-soma-adc-fft -- Python/soma_window.py Python/morphe_app.py
+
+========================================================================
+[62] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+# ---- SOMA (modulo de exemplo do roteiro: y = a + b, soma.v) ---------------
+# O bloco processa SEMPRE SOMA_N_MAX amostras; o servidor completa com zeros.
+# Espelho do MORPHE_SOMA_N_MAX do morphe_config.h.
+SOMA_N_MAX: int = 1024
+
+========================================================================
+[63] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+OP_SOMA = 9   # y = a + b (soma.v), modulo de exemplo do roteiro
+
+========================================================================
+[64] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+def build_soma_request(a_q: np.ndarray, b_q: np.ndarray) -> bytes:
+    """Pedido da SOMA: cabecalho com n_x = len(a) e n_h = len(b), depois as
+    amostras de a e as de b. a e b ja em Q15.16 (inteiros) e com o mesmo
+    tamanho, de 1 a SOMA_N_MAX."""
+    if len(a_q) != len(b_q):
+        raise ValueError(f"a e b precisam do mesmo tamanho ({len(a_q)} != {len(b_q)})")
+    hdr = struct.pack(
+        ">IHHHHII",
+        MAGIC_REQ, VERSION, OP_SOMA, DTYPE_INT32, 0,
+        len(a_q), len(b_q),
+    )
+    return hdr + pack_samples(a_q, DTYPE_INT32) + pack_samples(b_q, DTYPE_INT32)
+
+
+def decode_soma_response(resp: Response) -> np.ndarray:
+    """y = a + b em Q15.16 (inteiros), como a placa devolveu."""
+    if not resp.ok:
+        raise RuntimeError(f"erro do servidor: {resp.payload.decode('utf-8', 'replace')}")
+    if resp.opcode != OP_SOMA:
+        raise ValueError(f"esperado opcode SOMA, veio {resp.opcode}")
+    be = _np_dtype_be(resp.dtype_code)
+    return np.frombuffer(resp.payload, dtype=be, count=resp.n_out).astype(np.int64)
+
+========================================================================
+[65] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+from soma_window import SomaWindow
+
+========================================================================
+[66] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+            ("Soma  (a + b → FPGA, exemplo do roteiro)", self._open_soma),
+
+========================================================================
+[67] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+
+    def _open_soma(self):
+        SomaWindow(self)
+
+========================================================================
+[68] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+"""
+soma_window.py -- janela da SOMA: y[n] = a[n] + b[n] calculada na FPGA.
+
+Modulo de exemplo do roteiro "Como criar um modulo no Quartus e liga-lo ao
+Morphe" (docs/roteiro-modulo). Mostra o minimo que uma janela nova precisa,
+reaproveitando o que ja existe:
+
+  - os dois sinais vem do SignalPanel, o mesmo de todas as janelas;
+  - o desenho e o _stem_signal da janela da FFT;
+  - a placa e a do painel "Placas do laboratorio" (master.tcp_panel);
+  - o pedido vai em uma thread, para a janela nao congelar esperando a rede.
+
+A referencia e a mesma conta em ponto fixo no NumPy, com a mesma saturacao
+do soma.v: a comparacao com a FPGA tem de dar igualdade BIT A BIT.
+"""
+from __future__ import annotations
+
+import threading
+import tkinter as tk
+from tkinter import ttk, messagebox
+from typing import Optional
+
+import numpy as np
+
+import matplotlib
+matplotlib.use("TkAgg")
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+
+import dsp_core as dsp
+import morphe_theme as theme
+from fft_window import _stem_signal
+from morphe_config import SOMA_N_MAX
+from morphe_protocol import build_soma_request, decode_soma_response
+from plot_toolbar import PlotToolbar
+from signal_panel import SignalPanel
+
+# Q15.16: o inteiro de 32 bits guardado e o valor vezes 2^16.
+Q1516_ESCALA = 1 << 16
+Q1516_MIN = -(1 << 31)
+Q1516_MAX = (1 << 31) - 1
+
+
+def para_q1516(x: np.ndarray) -> np.ndarray:
+    """Valores reais -> inteiros Q15.16 (arredonda e satura em 32 bits)."""
+    q = np.round(np.asarray(x, dtype=np.float64) * Q1516_ESCALA)
+    return np.clip(q, Q1516_MIN, Q1516_MAX).astype(np.int64)
+
+
+def de_q1516(q: np.ndarray) -> np.ndarray:
+    """Inteiros Q15.16 -> valores reais."""
+    return np.asarray(q, dtype=np.float64) / Q1516_ESCALA
+
+
+def soma_referencia(a_q: np.ndarray, b_q: np.ndarray) -> np.ndarray:
+    """A conta do soma.v em NumPy: soma em 64 bits e satura na faixa de 32."""
+    s = np.asarray(a_q, dtype=np.int64) + np.asarray(b_q, dtype=np.int64)
+    return np.clip(s, Q1516_MIN, Q1516_MAX)
+
+
+class SomaWindow(tk.Toplevel):
+    def __init__(self, master):
+        super().__init__(master)
+        self.title("Morphe — Soma via FPGA (exemplo do roteiro)")
+        self.geometry("1240x820")
+        self.configure(bg=theme.COLORS["bg"])
+        theme.setup_styles(self)
+
+        self.a_sig: Optional[dsp.Signal] = None
+        self.b_sig: Optional[dsp.Signal] = None
+        self.y_sig: Optional[dsp.Signal] = None
+
+        self.status = tk.StringVar(value="Gere a[n] e b[n] e clique em Somar na FPGA.")
+        theme.make_status_bar(self, self.status).pack(side="bottom", fill="x")
+
+        root = ttk.Frame(self, style="Main.TFrame", padding=12)
+        root.pack(fill="both", expand=True)
+        lado = ttk.Frame(root, style="Main.TFrame")
+        lado.pack(side="left", fill="y", padx=(0, 12))
+        self._build_sidebar(lado)
+        area = ttk.Frame(root, style="Main.TFrame")
+        area.pack(side="right", fill="both", expand=True)
+        self._build_plots(area)
+        self._redraw()
+
+    # ------------------------------------------------------------------
+    def _build_sidebar(self, parent):
+        self.a_panel = SignalPanel(parent, title="Sinal a[n]", on_generate=self._on_gen_a,
+                                   default_N=32, default_type="Senóide", max_N=SOMA_N_MAX)
+        self.a_panel.pack(fill="x")
+        self.b_panel = SignalPanel(parent, title="Sinal b[n]", on_generate=self._on_gen_b,
+                                   default_N=32, default_type="Degrau unitário", max_N=SOMA_N_MAX)
+        self.b_panel.pack(fill="x", pady=(8, 0))
+
+        op = ttk.LabelFrame(parent, text=" Operação ", style="Card.TLabelframe",
+                            padding=(14, 12, 14, 14))
+        op.pack(fill="x", pady=(12, 0))
+        ttk.Label(op, style="SectionHint.TLabel", wraplength=300, justify="left",
+                  text=f"Até {SOMA_N_MAX} amostras, em Q15.16. Se os tamanhos forem "
+                       "diferentes, o menor é completado com zeros.").pack(anchor="w", pady=(0, 8))
+        self.btn = ttk.Button(op, text="Somar na FPGA", style="Primary.TButton",
+                              command=self._on_somar)
+        self.btn.pack(fill="x")
+
+    def _build_plots(self, parent):
+        self.fig = Figure(figsize=(7, 8), dpi=100)
+        self.fig.patch.set_facecolor(theme.COLORS["bg"])
+        self.ax_a = self.fig.add_subplot(311)
+        self.ax_b = self.fig.add_subplot(312)
+        self.ax_y = self.fig.add_subplot(313)
+        self.canvas = FigureCanvasTkAgg(self.fig, master=parent)
+        self.canvas.get_tk_widget().pack(fill="both", expand=True)
+        self.toolbar = PlotToolbar(self.canvas)
+
+    def _redraw(self):
+        _stem_signal(self.ax_a, self.a_sig, "a[n]", dsp.COLOR_X)
+        _stem_signal(self.ax_b, self.b_sig, "b[n]", dsp.COLOR_X)
+        _stem_signal(self.ax_y, self.y_sig, "y[n] = a[n] + b[n] (FPGA)", dsp.COLOR_Y)
+        self.fig.tight_layout()
+        self.canvas.draw_idle()
+
+    # ------------------------------------------------------------------
+    def _on_gen_a(self, panel: SignalPanel):
+        try:
+            self.a_sig = panel.build()
+            self._redraw()
+        except Exception as e:
+            messagebox.showerror("Erro em a[n]", str(e))
+
+    def _on_gen_b(self, panel: SignalPanel):
+        try:
+            self.b_sig = panel.build()
+            self._redraw()
+        except Exception as e:
+            messagebox.showerror("Erro em b[n]", str(e))
+
+    def _on_somar(self):
+        if self.a_sig is None or self.b_sig is None:
+            messagebox.showwarning("Atenção", "Gere a[n] e b[n] antes.")
+            return
+        try:
+            client = self.master.tcp_panel.make_client()
+        except Exception as e:
+            messagebox.showerror("Configuração", str(e))
+            return
+
+        # mesmo tamanho para os dois; o indice n vem de a[n]
+        n = max(self.a_sig.x.size, self.b_sig.x.size)
+        a_q = para_q1516(dsp.pad_zeros_to(self.a_sig.x, n))
+        b_q = para_q1516(dsp.pad_zeros_to(self.b_sig.x, n))
+        n0 = int(self.a_sig.n[0]) if self.a_sig.n.size else 0
+
+        self.btn.config(state="disabled")
+        self.status.set(f"Enviando {n} amostras de a e de b à FPGA...")
+
+        def worker():
+            try:
+                resp = client.request(build_soma_request(a_q, b_q))
+                y_q = decode_soma_response(resp)
+                self.after(0, lambda: self._on_resultado(y_q, a_q, b_q, n0))
+            except Exception as e:
+                self.after(0, lambda err=e: self._on_erro(err))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_resultado(self, y_q, a_q, b_q, n0):
+        ref = soma_referencia(a_q, b_q)
+        iguais = int(np.sum(y_q == ref))
+        n = y_q.size
+        self.y_sig = dsp.Signal(n=np.arange(n) + n0, x=de_q1516(y_q),
+                                description=f"{n} amostras, Q15.16")
+        self._redraw()
+        self.btn.config(state="normal")
+        if iguais == n:
+            self.status.set(f"OK: as {n} amostras da FPGA são iguais, bit a bit, "
+                            "à soma em ponto fixo feita no NumPy.")
+        else:
+            self.status.set(f"ATENÇÃO: só {iguais} de {n} amostras iguais à referência.")
+
+    def _on_erro(self, err: Exception):
+        self.btn.config(state="normal")
+        self.status.set("Erro — ver mensagem.")
+        messagebox.showerror("Erro na soma", str(err))
+
+========================================================================
+[69] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+python3 Python/morphe_app.py
+
+========================================================================
+[70] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+./morphe-up.sh --down
+
+========================================================================
+[71] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+cd /opt/morphe
+
+========================================================================
+[72] Parte B --- integrar ao Morphe / B6 O aplicativo, e o teste final
+========================================================================
+./morphe-up.sh --cable 'CABO' --board PLACA

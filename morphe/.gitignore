@@ -1,0 +1,54 @@
+# ---------------------------------------------------------------------------
+# Saidas de build do Quartus: regeneraveis e enormes. Os arquivos ja
+# Desde 01/10/2026 o output_files/ versiona so o que se usa: o
+# soc_system_time_limited.sof (o bitstream), o .cdf do Programmer e os
+# resumos fit/sta da ultima compilacao. O resto e regenerado a cada build.
+# ---------------------------------------------------------------------------
+Quartus/db/
+Quartus/incremental_db/
+Quartus/.qsys_edit/
+Quartus/*.qws
+Quartus/c5_pin_model_dump.txt
+Quartus/output_files/*
+!Quartus/output_files/soc_system_time_limited.sof
+!Quartus/output_files/soc_system_time_limited.cdf
+!Quartus/output_files/soc_system.fit.summary
+!Quartus/output_files/soc_system.sta.summary
+
+# Copias de trabalho trazidas de outras maquinas (centenas de MB)
+Quartus-funciona/
+*.zip
+
+# Placas acrescentadas so neste laboratorio, sem commit (ver placas.conf)
+placas.local.conf
+
+# Python
+__pycache__/
+.venv/
+*.pyc
+
+# Backups locais da expansao 128 -> 1024
+*.bak128
+
+# Estado local do morphe-up.sh: qual placa foi preparada, PID do tether da
+# licenca e log do quartus_pgm. E por maquina e por sessao -- versionar faria
+# um clone novo "lembrar" de uma placa que nao e a dele.
+.morphe-estado/
+
+# Correcoes de uma vez so, ja aplicadas no codigo, e bundles de teste gerados.
+# Ficaram fora do versionamento desde sempre; listar aqui impede que um
+# 'git add -A' distraido os arraste para dentro.
+C/fix_*.py
+Python/ifft_bundle.mrph
+
+# Gerados pelo Quartus e pelo Platform Designer a cada compilacao ou abertura.
+# Sairam do git em 23/09/2026; listar aqui impede que voltem.
+Quartus/.qsys_edit/
+Quartus/hps_sdram_p0_summary.csv
+Quartus/*.ipregen.rpt
+Quartus/serv_req_info.txt
+*.bak
+
+# saidas do testa_concorrencia.py, que ficam na pasta de onde ele roda
+*-junto.csv
+*-sozinho.csv
