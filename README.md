@@ -1,6 +1,10 @@
-PBL3 - Processamento Digital de Sinais
+# Filtragem FIR por Janelamento na DE1-SoC
+
+**TEC513 · Processamento Digital de Sinais · UEFS · Problema 03**
 
 Repositório com implementações em Verilog, C e Python desenvolvidas para o Problema 3 da disciplina **MI - Processamento Digital de Sinais** (UEFS), utilizando a plataforma FPGA **Terasic DE1-SoC** e a base do projeto **morphe** para filtragem digital de áudio (FIR).
+
+---
 
 ## Estrutura do Repositório
 
