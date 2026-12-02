@@ -1184,14 +1184,18 @@ static int32_t fir_double_to_q1516(double v) {
     return (int32_t)scaled;
 }
 
-static int fir_read_wav(const char *path, FirWavData *w) {
+static int fir_read_wav(const char *path, FirWavData *w, char *err_buf, size_t err_tam) {
     FILE *f = fopen(path, "rb");
-    if (!f) return -1;
+    if (!f) {
+        snprintf(err_buf, err_tam, "nao foi possivel abrir '%s': %s", path, strerror(errno));
+        return -1;
+    }
 
     char riff[4], wave[4];
     uint32_t riff_size;
     if (fread(riff, 1, 4, f) != 4 || fread(&riff_size, 4, 1, f) != 1 ||
         fread(wave, 1, 4, f) != 4 || memcmp(riff, "RIFF", 4) || memcmp(wave, "WAVE", 4)) {
+        snprintf(err_buf, err_tam, "'%s' nao e um arquivo WAV RIFF valido", path);
         fclose(f); return -1;
     }
 
@@ -1200,60 +1204,92 @@ static int fir_read_wav(const char *path, FirWavData *w) {
     uint32_t data_size = 0;
     long data_offset = 0;
 
-    while (!found_data) {
+    while (!found_fmt || !found_data) {
         char id[4];
         uint32_t sz;
         if (fread(id, 1, 4, f) != 4 || fread(&sz, 4, 1, f) != 1) break;
         if (memcmp(id, "fmt ", 4) == 0) {
             uint32_t byte_rate;
             uint16_t block_align;
-            if (fread(&w->audio_format, 2, 1, f) != 1 ||
+            if (sz < 16 ||
+                fread(&w->audio_format, 2, 1, f) != 1 ||
                 fread(&w->num_channels, 2, 1, f) != 1 ||
                 fread(&w->sample_rate,  4, 1, f) != 1 ||
                 fread(&byte_rate,       4, 1, f) != 1 ||
                 fread(&block_align,     2, 1, f) != 1 ||
                 fread(&w->bits_per_sample, 2, 1, f) != 1) {
+                snprintf(err_buf, err_tam, "chunk 'fmt ' invalido ou incompleto em '%s'", path);
                 fclose(f); return -1;
             }
-            if (sz > 16) fseek(f, (long)(sz - 16), SEEK_CUR);
+            if (sz > 16) fseek(f, (long)((sz - 16U) + (sz & 1U)), SEEK_CUR);
             found_fmt = 1;
         } else if (memcmp(id, "data", 4) == 0) {
             data_size = sz;
             data_offset = ftell(f);
             found_data = 1;
+            if (!found_fmt) fseek(f, (long)(sz + (sz & 1U)), SEEK_CUR);
         } else {
             fseek(f, (long)(sz + (sz & 1U)), SEEK_CUR);
         }
     }
 
     if (!found_fmt || !found_data || w->num_channels == 0 || w->bits_per_sample == 0) {
+        snprintf(err_buf, err_tam,
+                 "chunks fmt/data ausentes ou invalidos em '%s' (fmt=%d, data=%d, ch=%u, bps=%u)",
+                 path, found_fmt, found_data, w->num_channels, w->bits_per_sample);
+        fclose(f); return -1;
+    }
+
+    int fmt_ok = (w->audio_format == 1 && (w->bits_per_sample == 16 || w->bits_per_sample == 32))
+              || (w->audio_format == 3 && w->bits_per_sample == 32);
+    if (!fmt_ok) {
+        snprintf(err_buf, err_tam,
+                 "formato WAV nao suportado em '%s' (fmt=%u, %u bits, %u canais; "
+                 "aceito: PCM 16/32-bit ou Float 32-bit)",
+                 path, w->audio_format, w->bits_per_sample, w->num_channels);
         fclose(f); return -1;
     }
 
     uint32_t bytes_per_sample = w->bits_per_sample / 8;
     uint32_t frame_bytes = bytes_per_sample * w->num_channels;
-    if (frame_bytes == 0) { fclose(f); return -1; }
+    if (frame_bytes == 0 || data_size / frame_bytes == 0) {
+        snprintf(err_buf, err_tam, "arquivo WAV sem amostras em '%s'", path);
+        fclose(f); return -1;
+    }
     w->num_frames = data_size / frame_bytes;
     w->samples = (double *)malloc(w->num_frames * sizeof(double));
-    if (!w->samples) { fclose(f); return -1; }
+    if (!w->samples) {
+        snprintf(err_buf, err_tam, "sem memoria para %u amostras de '%s'", w->num_frames, path);
+        fclose(f); return -1;
+    }
 
     fseek(f, data_offset, SEEK_SET);
     for (uint32_t i = 0; i < w->num_frames; i++) {
         double val = 0.0;
         if (w->audio_format == 1 && w->bits_per_sample == 16) {
             int16_t s = 0;
-            if (fread(&s, 2, 1, f) != 1) { free(w->samples); fclose(f); return -1; }
+            if (fread(&s, 2, 1, f) != 1) {
+                snprintf(err_buf, err_tam, "arquivo WAV truncado em '%s' (amostra %u/%u)",
+                         path, i, w->num_frames);
+                free(w->samples); fclose(f); return -1;
+            }
             val = (double)s / 32768.0;
         } else if (w->audio_format == 1 && w->bits_per_sample == 32) {
             int32_t s = 0;
-            if (fread(&s, 4, 1, f) != 1) { free(w->samples); fclose(f); return -1; }
+            if (fread(&s, 4, 1, f) != 1) {
+                snprintf(err_buf, err_tam, "arquivo WAV truncado em '%s' (amostra %u/%u)",
+                         path, i, w->num_frames);
+                free(w->samples); fclose(f); return -1;
+            }
             val = (double)s / 2147483648.0;
-        } else if (w->audio_format == 3 && w->bits_per_sample == 32) {
-            float s = 0.0f;
-            if (fread(&s, 4, 1, f) != 1) { free(w->samples); fclose(f); return -1; }
-            val = (double)s;
         } else {
-            free(w->samples); fclose(f); return -1;
+            float s = 0.0f;
+            if (fread(&s, 4, 1, f) != 1) {
+                snprintf(err_buf, err_tam, "arquivo WAV truncado em '%s' (amostra %u/%u)",
+                         path, i, w->num_frames);
+                free(w->samples); fclose(f); return -1;
+            }
+            val = (double)s;
         }
         if (w->num_channels > 1)
             fseek(f, (long)((w->num_channels - 1) * bytes_per_sample), SEEK_CUR);
@@ -1299,7 +1335,12 @@ static int fir_write_wav_mono(const char *path, const FirWavData *ref, const dou
         }
     }
     int err = ferror(f);
-    fclose(f);
+    int saved_errno = errno;
+    if (fclose(f) != 0 && !err) {
+        err = 1;
+        saved_errno = errno;
+    }
+    if (err) errno = saved_errno;
     return err ? -1 : 0;
 }
 
@@ -1461,11 +1502,15 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
     char in_path[MORPHE_FIR_PATH_MAX + 1];
     if (recv_exact(sock, in_path, n_x) < 0) return -1;
     in_path[n_x] = '\0';
+    LOG("  -> FIR (.wav) caminho recebido: '%s'", in_path);
 
+    char wav_err[MORPHE_FIR_PATH_MAX + 160];
     FirWavData wav;
-    if (fir_read_wav(in_path, &wav) != 0)
-        return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_INTERNAL_ERROR,
-                          "FIR: nao foi possivel ler o arquivo .wav na placa");
+    if (fir_read_wav(in_path, &wav, wav_err, sizeof wav_err) != 0) {
+        char msg[MORPHE_FIR_PATH_MAX + 192];
+        snprintf(msg, sizeof msg, "FIR: %s", wav_err);
+        return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_INTERNAL_ERROR, msg);
+    }
 
     uint32_t fc_hz = (n_h > 0) ? n_h : MORPHE_FIR_FC_DEFAULT;
     if ((double)fc_hz >= 0.5 * (double)wav.sample_rate) {
@@ -1523,12 +1568,16 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
     clock_gettime(CLOCK_MONOTONIC, &t_fpga);
 
     int ok_gravar = fir_write_wav_mono(out_path, &wav, y_out);
+    int save_errno = ok_gravar != 0 ? errno : 0;
     free(y_out);
     free(wav.samples);
 
-    if (ok_gravar != 0)
-        return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_INTERNAL_ERROR,
-                          "FIR: erro ao salvar arquivo .wav filtrado");
+    if (ok_gravar != 0) {
+        char msg[2 * MORPHE_FIR_PATH_MAX + 160];
+        snprintf(msg, sizeof msg, "FIR: erro ao salvar '%s': %s",
+                 out_path, save_errno ? strerror(save_errno) : "falha de escrita");
+        return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_INTERNAL_ERROR, msg);
+    }
 
     uint32_t out_len = (uint32_t)strlen(out_path);
     uint8_t hdr[MORPHE_HEADER_SIZE];
