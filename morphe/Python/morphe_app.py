@@ -17,6 +17,7 @@ import morphe_theme as theme
 from signal_generator_window import SignalGeneratorWindow
 from aquisicao_window import AquisicaoWindow
 from fft_window import FFTWindow
+from fir_window import FirWindow
 from comparator_window import ComparatorWindow
 from tcp_panel import TcpConfigPanel
 
@@ -100,6 +101,7 @@ class MorpheMainWindow(tk.Tk):
             ("Gerador de Sinais",              self._open_generator),
             ("Aquisição  (ADC da placa)",      self._open_aquisicao),
             ("FFT  (1 sinal → FPGA)",          self._open_fft),
+            ("Filtro FIR  (Passa-baixas → FPGA)", self._open_fir),
         ]
         for label, cmd in primary_actions:
             ttk.Button(
@@ -209,6 +211,9 @@ class MorpheMainWindow(tk.Tk):
 
     def _open_fft(self):
         FFTWindow(self)
+
+    def _open_fir(self):
+        FirWindow(self)
 
     def _open_comparator(self):
         ComparatorWindow(self)

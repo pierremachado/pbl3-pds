@@ -37,6 +37,14 @@ ADC_DIV_MAX: int = 50_000
 # modos (unipolar 0..4,095 V; bipolar -2,048..+2,047 V).
 ADC_LSB_V: float = 4.096 / 4096
 
+# ---- FIR (filtro passa-baixas por janelamento em Q15.16, FIR.v) ----------
+# Espelho de MORPHE_FIR_* do morphe_config.h.
+FIR_N_SAMPLES: int = 1024
+FIR_N_TAPS_MAX: int = 512
+FIR_PATH_MAX: int = 512
+FIR_SIGNAL_N_MAX: int = 4_000_000
+FIR_FC_DEFAULT_HZ: int = 3725
+
 # ---- Rede ----------------------------------------------------------------
 
 #: Porta TCP padrao do servidor (cliente pode sobrescrever).

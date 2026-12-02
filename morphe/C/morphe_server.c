@@ -20,6 +20,9 @@
 #include <fcntl.h>
 #include <time.h>
 #include <math.h>
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 #include <dirent.h>
 
@@ -86,9 +89,13 @@
 #define _MORPHE_END_ADC 0
 #endif
 
+/* O FIR, como o ADC, so entra quando o hps_0.h foi gerado de um .sopcinfo
+ * que o tem (tres memorias e quatro PIOs) e traz o timestamp do sysid
+ * (MORPHE_TEM_ADC). Sem essa protecao, tocar em 0x40000 num bitstream antigo
+ * trava o barramento do HPS. */
 #if defined(FIR_X_BASE) && defined(FIR_H_BASE) && defined(FIR_Y_BASE) && \
     defined(FIR_START_BASE) && defined(FIR_DONE_BASE) && \
-    defined(FIR_N_TAPS_BASE) && defined(FIR_SW_BASE)
+    defined(FIR_N_TAPS_BASE) && defined(FIR_SW_BASE) && MORPHE_TEM_ADC
 #define MORPHE_TEM_FIR 1
 #define _MORPHE_END_FIR \
     _MORPHE_MAX3( \
@@ -102,9 +109,6 @@
 
 #define MORPHE_ONCHIP_MMAP_SPAN \
     _MORPHE_ROUND_UP(_MORPHE_MAX3(_MORPHE_END_FFT, _MORPHE_END_ADC, _MORPHE_END_FIR), _MORPHE_PAGE_SIZE)
-
-#define MORPHE_ONCHIP_MMAP_SPAN \
-    _MORPHE_ROUND_UP(_MORPHE_MAX2(_MORPHE_END_FFT, _MORPHE_END_ADC), _MORPHE_PAGE_SIZE)
 
 _Static_assert(FFT_XN_RE_SPAN   >= MORPHE_FFT_N * (int)sizeof(int32_t), "Erro");
 _Static_assert(FFT_XN_IMAG_SPAN >= MORPHE_FFT_N * (int)sizeof(int32_t), "Erro");
@@ -235,11 +239,12 @@ static struct { uint32_t ip; time_t quando; } g_est_recentes[MORPHE_ESTADO_RECEN
 
 static const char *nome_op(uint16_t op) {
     switch (op) {
-        case MORPHE_OP_FFT:  return "fft";
-        case MORPHE_OP_ADC:  return "adc";
+        case MORPHE_OP_FFT:          return "fft";
+        case MORPHE_OP_ADC:          return "adc";
         case MORPHE_OP_ADC_CONTINUO: return "adc_continuo";
-	case MORPHE_OP_FIR:  return "fir";
-        default:             return "desconhecida";
+        case MORPHE_OP_FIR:          return "fir";
+        case MORPHE_OP_FIR_SIGNAL:   return "fir_sinal";
+        default:                     return "desconhecida";
     }
 }
 
@@ -485,12 +490,12 @@ static int fpga_preparada(void) {
     }
     if (!g_pios_zerados) {
         *g_pio_fft_start  = 0;
-	#if MORPHE_TEM_FIR
-        *g_pio_fir_start = 0;
-#endif
 #if MORPHE_TEM_ADC
         /* so se o bitstream carregado tem o ADC: o PIO pode nao existir */
         if (g_sysid[1] == SYSID_QSYS_TIMESTAMP) *g_pio_adc_start = 0;
+#endif
+#if MORPHE_TEM_FIR
+        if (g_sysid[1] == SYSID_QSYS_TIMESTAMP) *g_pio_fir_start = 0;
 #endif
         g_pios_zerados = 1;
         LOG("FPGA preparada (%s), PIOs de start zerados",
@@ -524,6 +529,18 @@ static int wait_done(volatile uint32_t *pio_done, int timeout_ms) {
         long elapsed_ms = (now.tv_sec - t0.tv_sec) * 1000L + (now.tv_nsec - t0.tv_nsec) / 1000000L;
         if (elapsed_ms >= timeout_ms) return -1;
         usleep(50);
+    }
+    return 0;
+}
+
+static int wait_done_low(volatile uint32_t *pio_done, int timeout_ms) {
+    struct timespec t0, now;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    while (((*pio_done) & 0x1) != 0) {
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        long elapsed_ms = (now.tv_sec - t0.tv_sec) * 1000L + (now.tv_nsec - t0.tv_nsec) / 1000000L;
+        if (elapsed_ms >= timeout_ms) return -1;
+        usleep(10);
     }
     return 0;
 }
@@ -1106,20 +1123,24 @@ static int handle_ping(int sock) {
      * sem ele, FPGA ainda sem o bitstream do Morphe, ou bitstream sem o ADC
      * (sysid diferente do hps_0.h). Ler o sysid e seguro com a FPGA preparada. */
     int preparada = fpga_preparada();
-    int adc_ok = 0;
+    int adc_ok = 0, fir_ok = 0;
 #if MORPHE_TEM_ADC
     adc_ok = preparada && g_sysid[1] == SYSID_QSYS_TIMESTAMP;
+#endif
+#if MORPHE_TEM_FIR
+    fir_ok = adc_ok; /* o mesmo bitstream, o mesmo sysid */
 #endif
 
     char body[512];
     int body_len = snprintf(body, sizeof body,
         "service=morphe\nversion=%u\nhostname=%s\nfft_n=%d\nfft_data_bits=%d\n"
         "fft_frac_bits=%d\nadc_n_max=%d\nadc_fs_max=%d\n"
-        "adc_fs_min=%d\nuptime_s=%ld\nfpga_preparada=%d\nfpga_assinatura=%d\n",
+        "adc_fs_min=%d\nfir_n_samples=%d\nuptime_s=%ld\nfpga_preparada=%d\nfpga_assinatura=%d\n",
         MORPHE_VERSION, g_hostname, MORPHE_FFT_N, MORPHE_FFT_DATA_BITS,
         MORPHE_FFT_FRAC_BITS,
         adc_ok ? MORPHE_ADC_N_MAX : 0,
         MORPHE_ADC_CLK_HZ / MORPHE_ADC_DIV_MIN, MORPHE_ADC_CLK_HZ / MORPHE_ADC_DIV_MAX,
+        fir_ok ? MORPHE_FIR_N_SAMPLES : 0,
         uptime_s, preparada, fpga_tem_assinatura());
 
     uint8_t hdr[MORPHE_HEADER_SIZE];
@@ -1131,10 +1152,19 @@ static int handle_ping(int sock) {
 }
 
 #if !MORPHE_TEM_FIR
+static int recusar_sem_fir(int sock, uint16_t op) {
+    LOG("FIR request recusado: servidor compilado sem o FIR");
+    return send_error(sock, op, MORPHE_STATUS_BAD_OPCODE,
+                      "FIR: servidor compilado sem o modulo FIR no hps_0.h "
+                      "(gere o soc_system e rode gen_hps_header.py)");
+}
 static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, uint32_t n_h) {
     (void) dtype; (void) flags; (void) n_x; (void) n_h;
-    return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_OPCODE,
-                      "FIR: servidor compilado sem o modulo FIR no hps_0.h");
+    return recusar_sem_fir(sock, MORPHE_OP_FIR);
+}
+static int handle_fir_signal(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, uint32_t n_h) {
+    (void) dtype; (void) flags; (void) n_x; (void) n_h;
+    return recusar_sem_fir(sock, MORPHE_OP_FIR_SIGNAL);
 }
 #else
 
@@ -1177,20 +1207,22 @@ static int fir_read_wav(const char *path, FirWavData *w) {
         if (memcmp(id, "fmt ", 4) == 0) {
             uint32_t byte_rate;
             uint16_t block_align;
-            fread(&w->audio_format, 2, 1, f);
-            fread(&w->num_channels, 2, 1, f);
-            fread(&w->sample_rate,  4, 1, f);
-            fread(&byte_rate,       4, 1, f);
-            fread(&block_align,     2, 1, f);
-            fread(&w->bits_per_sample, 2, 1, f);
-            if (sz > 16) fseek(f, sz - 16, SEEK_CUR);
+            if (fread(&w->audio_format, 2, 1, f) != 1 ||
+                fread(&w->num_channels, 2, 1, f) != 1 ||
+                fread(&w->sample_rate,  4, 1, f) != 1 ||
+                fread(&byte_rate,       4, 1, f) != 1 ||
+                fread(&block_align,     2, 1, f) != 1 ||
+                fread(&w->bits_per_sample, 2, 1, f) != 1) {
+                fclose(f); return -1;
+            }
+            if (sz > 16) fseek(f, (long)(sz - 16), SEEK_CUR);
             found_fmt = 1;
         } else if (memcmp(id, "data", 4) == 0) {
             data_size = sz;
             data_offset = ftell(f);
             found_data = 1;
         } else {
-            fseek(f, sz + (sz & 1), SEEK_CUR);
+            fseek(f, (long)(sz + (sz & 1U)), SEEK_CUR);
         }
     }
 
@@ -1200,6 +1232,7 @@ static int fir_read_wav(const char *path, FirWavData *w) {
 
     uint32_t bytes_per_sample = w->bits_per_sample / 8;
     uint32_t frame_bytes = bytes_per_sample * w->num_channels;
+    if (frame_bytes == 0) { fclose(f); return -1; }
     w->num_frames = data_size / frame_bytes;
     w->samples = (double *)malloc(w->num_frames * sizeof(double));
     if (!w->samples) { fclose(f); return -1; }
@@ -1208,19 +1241,22 @@ static int fir_read_wav(const char *path, FirWavData *w) {
     for (uint32_t i = 0; i < w->num_frames; i++) {
         double val = 0.0;
         if (w->audio_format == 1 && w->bits_per_sample == 16) {
-            int16_t s = 0; fread(&s, 2, 1, f);
+            int16_t s = 0;
+            if (fread(&s, 2, 1, f) != 1) { free(w->samples); fclose(f); return -1; }
             val = (double)s / 32768.0;
         } else if (w->audio_format == 1 && w->bits_per_sample == 32) {
-            int32_t s = 0; fread(&s, 4, 1, f);
+            int32_t s = 0;
+            if (fread(&s, 4, 1, f) != 1) { free(w->samples); fclose(f); return -1; }
             val = (double)s / 2147483648.0;
         } else if (w->audio_format == 3 && w->bits_per_sample == 32) {
-            float s = 0.0f; fread(&s, 4, 1, f);
+            float s = 0.0f;
+            if (fread(&s, 4, 1, f) != 1) { free(w->samples); fclose(f); return -1; }
             val = (double)s;
         } else {
             free(w->samples); fclose(f); return -1;
         }
         if (w->num_channels > 1)
-            fseek(f, (w->num_channels - 1) * bytes_per_sample, SEEK_CUR);
+            fseek(f, (long)((w->num_channels - 1) * bytes_per_sample), SEEK_CUR);
         w->samples[i] = val;
     }
     fclose(f);
@@ -1262,8 +1298,9 @@ static int fir_write_wav_mono(const char *path, const FirWavData *ref, const dou
             fwrite(&s, 4, 1, f);
         }
     }
+    int err = ferror(f);
     fclose(f);
-    return 0;
+    return err ? -1 : 0;
 }
 
 /* tipo: 0=Retangular(127), 1=Hamming(253), 2=Blackman(379), 3=Hanning(253) */
@@ -1317,16 +1354,109 @@ static void fir_montar_caminho_saida(const char *in_path, const char *filtro,
         snprintf(out_path, tam, "%s_%s_%uHz.wav", nome, filtro, fc_hz);
 }
 
-static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, uint32_t n_h) {
-    LOG("FIR request: flags=%u, path_len=%u, fc=%u Hz", flags, n_x, n_h);
+/* Confere FPGA preparada + sysid antes de tocar nos PIOs/memorias do FIR.
+ * Devolve 1 se recusou (erro ja enviado) e 0 se pode prosseguir. */
+static int fir_checa_fpga(int sock, uint16_t op) {
+    if (!fpga_preparada()) {
+        recusar_sem_fpga(sock, op, "FIR");
+        return 1;
+    }
+    /* Sem esta conferencia, um servidor novo numa placa com o bitstream
+     * antigo escreveria em 0x40000 / 0x130, onde nao ha componente -- e
+     * acesso a endereco sem escravo trava o barramento do HPS. */
+    uint32_t ts = g_sysid[1];
+    if (ts != SYSID_QSYS_TIMESTAMP) {
+        char msg[192];
+        snprintf(msg, sizeof msg,
+                 "FIR: o bitstream na FPGA (sysid %u) nao e o deste servidor (%u) -- "
+                 "rode ./morphe-up.sh com o .sof que tem o FIR", ts, SYSID_QSYS_TIMESTAMP);
+        LOG("  -> %s", msg);
+        send_error(sock, op, MORPHE_STATUS_FPGA_NAO_PREPARADA, msg);
+        return 1;
+    }
+    return 0;
+}
 
-    if (!fpga_preparada()) return recusar_sem_fpga(sock, MORPHE_OP_FIR, "FIR");
+/* Resolve o modo do FIR a partir do campo flags (lendo SW[2:0] se modo == SW).
+ * modo_efetivo_out recebe 1=RET, 2=HAMM, 3=BLACK, 4=HANN ou 5=OFF. */
+static void fir_resolver_modo(uint16_t flags, int *ativo_out, int *tipo_out,
+                              uint32_t *modo_efetivo_out) {
+    int ativo = 1;
+    int tipo  = 1;
+    if (flags == MORPHE_FIR_MODO_SW) {
+        uint32_t sw = (*g_pio_fir_sw) & 0x7U;
+        ativo = (sw & 1U) ? 1 : 0;
+        tipo  = (int)((sw >> 1) & 0x3U);
+        LOG("  -> Switches SW[2:0] = 0x%X (%s, tipo=%d)", sw, ativo ? "ON" : "OFF", tipo);
+    } else if (flags == MORPHE_FIR_MODO_OFF) {
+        ativo = 0;
+    } else {
+        tipo = (int)(flags - 1U);
+    }
+    *ativo_out = ativo;
+    *tipo_out  = tipo;
+    *modo_efetivo_out = ativo ? (uint32_t)(tipo + 1) : MORPHE_FIR_MODO_OFF;
+}
+
+/* Executa o filtro FIR na FPGA (FIR.v) em blocos de 1024 amostras por
+ * overlap-save sobre x_q15[0..num_samples-1] -> y_q15[0..num_samples-1].
+ * Devolve 0 em sucesso e -1 em timeout da FPGA. */
+static int fir_filtrar_q1516_fpga(const int32_t *x_q15, int32_t *y_q15,
+                                  uint32_t num_samples, int tipo,
+                                  double fc_hz, double fs_hz) {
+    int32_t h_q15[MORPHE_FIR_N_TAPS_MAX];
+    int n_taps = fir_gerar_coeficientes(tipo, fc_hz, fs_hz, h_q15);
+
+    /* Garante que o bloco esteja em IDLE (done == 0) antes de carregar h */
+    *g_pio_fir_start = 0;
+    if (wait_done_low(g_pio_fir_done, FPGA_DONE_TIMEOUT_MS) < 0) return -1;
+
+    *g_pio_fir_ntaps = (uint32_t)n_taps;
+    for (int k = 0; k < n_taps; k++) g_fir_h[k] = (uint32_t)h_q15[k];
+
+    int overlap = n_taps - 1;
+    int step    = MORPHE_FIR_N_SAMPLES - overlap;
+
+    for (uint32_t pos = 0; pos < num_samples; pos += (uint32_t)step) {
+        for (int i = 0; i < MORPHE_FIR_N_SAMPLES; i++) {
+            int64_t idx = (int64_t)pos - overlap + i;
+            int32_t s = (idx >= 0 && idx < (int64_t)num_samples) ? x_q15[idx] : 0;
+            g_fir_x[i] = (uint32_t)s;
+        }
+
+        *g_pio_fir_start = 1;
+        if (wait_done(g_pio_fir_done, FPGA_DONE_TIMEOUT_MS) < 0) {
+            *g_pio_fir_start = 0;
+            return -1;
+        }
+
+        uint32_t count = (num_samples - pos < (uint32_t)step)
+                         ? (num_samples - pos) : (uint32_t)step;
+        for (uint32_t j = 0; j < count; j++) {
+            y_q15[pos + j] = (int32_t)g_fir_y[overlap + j];
+        }
+
+        *g_pio_fir_start = 0;
+        if (wait_done_low(g_pio_fir_done, FPGA_DONE_TIMEOUT_MS) < 0) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, uint32_t n_h) {
+    LOG("FIR (.wav) request: flags=%u, path_len=%u, fc=%u Hz", flags, n_x, n_h);
+
+    if (fir_checa_fpga(sock, MORPHE_OP_FIR)) return 0;
     if (dtype != MORPHE_DTYPE_INT32)
         return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_DTYPE, "FIR: use dtype int32");
     if (n_x == 0 || n_x > MORPHE_FIR_PATH_MAX)
         return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_SIZE, "FIR: caminho invalido");
     if (flags > MORPHE_FIR_MODO_OFF)
         return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_SIZE, "FIR: modo invalido");
+
+    struct timespec t0, t_entrada, t_fpga, t_fim;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
 
     char in_path[MORPHE_FIR_PATH_MAX + 1];
     if (recv_exact(sock, in_path, n_x) < 0) return -1;
@@ -1337,30 +1467,21 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
         return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_INTERNAL_ERROR,
                           "FIR: nao foi possivel ler o arquivo .wav na placa");
 
-    uint32_t fc_hz = (n_h > 0) ? n_h : 3725U;
+    uint32_t fc_hz = (n_h > 0) ? n_h : MORPHE_FIR_FC_DEFAULT;
     if ((double)fc_hz >= 0.5 * (double)wav.sample_rate) {
         free(wav.samples);
         return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_SIZE,
                           "FIR: fc deve ser menor que fs/2");
     }
 
-    int ativo = 1;
-    int tipo  = 1;
-    if (flags == MORPHE_FIR_MODO_SW) {
-        uint32_t sw = (*g_pio_fir_sw) & 0x7U;
-        ativo = (sw & 1U) ? 1 : 0;
-        tipo  = (int)((sw >> 1) & 0x3U);
-        LOG("  -> Switches SW[2:0] = 0x%X (%s)", sw, ativo ? "ON" : "OFF");
-    } else if (flags == MORPHE_FIR_MODO_OFF) {
-        ativo = 0;
-    } else {
-        tipo = (int)(flags - 1U);
-    }
+    int ativo = 1, tipo = 1;
+    uint32_t modo_efetivo = MORPHE_FIR_MODO_HAMM;
+    fir_resolver_modo(flags, &ativo, &tipo, &modo_efetivo);
 
     static const char *nomes_slug[] = { "retangular", "hamming", "blackman", "hanning" };
     const char *tag_filtro = ativo ? nomes_slug[tipo] : "off";
 
-    char out_path[MORPHE_FIR_PATH_MAX + 128];
+    char out_path[2 * MORPHE_FIR_PATH_MAX + 64];
     fir_montar_caminho_saida(in_path, tag_filtro, fc_hz, out_path, sizeof out_path);
 
     double *y_out = (double *)malloc(wav.num_frames * sizeof(double));
@@ -1369,58 +1490,37 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
         return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_INTERNAL_ERROR, "FIR: sem memoria");
     }
 
+    clock_gettime(CLOCK_MONOTONIC, &t_entrada);
+
     if (!ativo) {
         memcpy(y_out, wav.samples, wav.num_frames * sizeof(double));
     } else {
-        int32_t h_q15[MORPHE_FIR_N_TAPS_MAX];
-        int n_taps = fir_gerar_coeficientes(tipo, (double)fc_hz, (double)wav.sample_rate, h_q15);
-        LOG("  -> Filtrando: %s | N=%d | fc=%u Hz | fs=%u Hz",
-            tag_filtro, n_taps, fc_hz, wav.sample_rate);
-
-        *g_pio_fir_start = 0;
-        *g_pio_fir_ntaps = (uint32_t)n_taps;
-        for (int k = 0; k < n_taps; k++) g_fir_h[k] = (uint32_t)h_q15[k];
+        LOG("  -> Filtrando (.wav): %s | fc=%u Hz | fs=%u Hz | %u amostras",
+            tag_filtro, fc_hz, wav.sample_rate, wav.num_frames);
 
         int32_t *x_q15 = (int32_t *)malloc(wav.num_frames * sizeof(int32_t));
-        if (!x_q15) {
-            free(y_out); free(wav.samples);
+        int32_t *y_q15 = (int32_t *)malloc(wav.num_frames * sizeof(int32_t));
+        if (!x_q15 || !y_q15) {
+            free(x_q15); free(y_q15); free(y_out); free(wav.samples);
             return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_INTERNAL_ERROR, "FIR: sem memoria");
         }
         for (uint32_t i = 0; i < wav.num_frames; i++)
             x_q15[i] = fir_double_to_q1516(wav.samples[i]);
 
-        int overlap = n_taps - 1;
-        int step    = MORPHE_FIR_N_SAMPLES - overlap;
-
-        for (uint32_t pos = 0; pos < wav.num_frames; pos += (uint32_t)step) {
-            for (int i = 0; i < MORPHE_FIR_N_SAMPLES; i++) {
-                int64_t idx = (int64_t)pos - overlap + i;
-                int32_t s = (idx >= 0 && idx < (int64_t)wav.num_frames) ? x_q15[idx] : 0;
-                g_fir_x[i] = (uint32_t)s;
-            }
-
-            *g_pio_fir_start = 0;
-            usleep(1);
-            *g_pio_fir_start = 1;
-
-            if (wait_done(g_pio_fir_done, FPGA_DONE_TIMEOUT_MS) < 0) {
-                *g_pio_fir_start = 0;
-                free(x_q15); free(y_out); free(wav.samples);
-                return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_FPGA_TIMEOUT,
-                                  "FIR: timeout esperando done");
-            }
-
-            uint32_t count = (wav.num_frames - pos < (uint32_t)step)
-                             ? (wav.num_frames - pos) : (uint32_t)step;
-            for (uint32_t j = 0; j < count; j++) {
-                int32_t yq = (int32_t)g_fir_y[overlap + j];
-                y_out[pos + j] = (double)yq / 65536.0;
-            }
-
-            *g_pio_fir_start = 0;
-        }
+        int rc = fir_filtrar_q1516_fpga(x_q15, y_q15, wav.num_frames,
+                                        tipo, (double)fc_hz, (double)wav.sample_rate);
         free(x_q15);
+        if (rc < 0) {
+            free(y_q15); free(y_out); free(wav.samples);
+            return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_FPGA_TIMEOUT,
+                              "FIR: timeout esperando done");
+        }
+        for (uint32_t i = 0; i < wav.num_frames; i++)
+            y_out[i] = (double)y_q15[i] / 65536.0;
+        free(y_q15);
     }
+
+    clock_gettime(CLOCK_MONOTONIC, &t_fpga);
 
     int ok_gravar = fir_write_wav_mono(out_path, &wav, y_out);
     free(y_out);
@@ -1433,10 +1533,105 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
     uint32_t out_len = (uint32_t)strlen(out_path);
     uint8_t hdr[MORPHE_HEADER_SIZE];
     build_resp_header(hdr, MORPHE_OP_FIR, MORPHE_DTYPE_FLOAT32, MORPHE_STATUS_OK, out_len);
+    u32_to_be(hdr + 16, modo_efetivo);
     if (send_all(sock, hdr, sizeof hdr) < 0) return -1;
     if (send_all(sock, out_path, out_len) < 0) return -1;
 
-    LOG("  -> FIR concluido: %s", out_path);
+    clock_gettime(CLOCK_MONOTONIC, &t_fim);
+    LOG("  -> FIR (.wav) concluido: %s (modo=%u)", out_path, modo_efetivo);
+    log_tempos("FIR_WAV", &t0, &t_entrada, &t_fpga, &t_fim);
+    return 0;
+}
+
+static int handle_fir_signal(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, uint32_t n_h) {
+    LOG("FIR (sinal) request: flags=%u, n_x=%u, fc=%u Hz", flags, n_x, n_h);
+
+    if (fir_checa_fpga(sock, MORPHE_OP_FIR_SIGNAL)) return 0;
+    if (dtype != MORPHE_DTYPE_INT32)
+        return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_BAD_DTYPE,
+                          "FIR_SIGNAL: use dtype int32 (Q15.16)");
+    if (n_x == 0 || n_x > MORPHE_FIR_SIGNAL_N_MAX) {
+        char msg[128];
+        snprintf(msg, sizeof msg, "FIR_SIGNAL: n_x fora de [1, %d]", MORPHE_FIR_SIGNAL_N_MAX);
+        return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_BAD_SIZE, msg);
+    }
+    if (flags > MORPHE_FIR_MODO_OFF)
+        return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_BAD_SIZE,
+                          "FIR_SIGNAL: modo invalido");
+
+    struct timespec t0, t_entrada, t_fpga, t_fim;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+
+    uint8_t fs_buf[4];
+    if (recv_exact(sock, fs_buf, 4) < 0) return -1;
+    uint32_t fs_hz = u32_from_be(fs_buf);
+
+    size_t payload_bytes = (size_t)n_x * 4U;
+    uint8_t *io_buf = (uint8_t *)malloc(payload_bytes);
+    if (!io_buf)
+        return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_INTERNAL_ERROR,
+                          "FIR_SIGNAL: sem memoria para buffer de rede");
+
+    if (recv_exact(sock, io_buf, payload_bytes) < 0) {
+        free(io_buf);
+        return -1;
+    }
+
+    uint32_t fc_hz = (n_h > 0) ? n_h : MORPHE_FIR_FC_DEFAULT;
+    if (fs_hz == 0 || (double)fc_hz >= 0.5 * (double)fs_hz) {
+        free(io_buf);
+        return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_BAD_SIZE,
+                          "FIR_SIGNAL: exige fs > 0 e fc < fs/2");
+    }
+
+    int32_t *x_q15 = (int32_t *)malloc((size_t)n_x * sizeof(int32_t));
+    int32_t *y_q15 = (int32_t *)malloc((size_t)n_x * sizeof(int32_t));
+    if (!x_q15 || !y_q15) {
+        free(x_q15); free(y_q15); free(io_buf);
+        return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_INTERNAL_ERROR,
+                          "FIR_SIGNAL: sem memoria");
+    }
+    for (uint32_t i = 0; i < n_x; i++)
+        x_q15[i] = i32_from_be(io_buf + (size_t)i * 4U);
+
+    int ativo = 1, tipo = 1;
+    uint32_t modo_efetivo = MORPHE_FIR_MODO_HAMM;
+    fir_resolver_modo(flags, &ativo, &tipo, &modo_efetivo);
+
+    clock_gettime(CLOCK_MONOTONIC, &t_entrada);
+
+    if (!ativo) {
+        memcpy(y_q15, x_q15, (size_t)n_x * sizeof(int32_t));
+    } else {
+        static const char *nomes_slug[] = { "retangular", "hamming", "blackman", "hanning" };
+        LOG("  -> Filtrando (sinal): %s | fc=%u Hz | fs=%u Hz | %u amostras",
+            nomes_slug[tipo], fc_hz, fs_hz, n_x);
+        if (fir_filtrar_q1516_fpga(x_q15, y_q15, n_x, tipo, (double)fc_hz, (double)fs_hz) < 0) {
+            free(x_q15); free(y_q15); free(io_buf);
+            return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_FPGA_TIMEOUT,
+                              "FIR_SIGNAL: timeout esperando done");
+        }
+    }
+    free(x_q15);
+
+    clock_gettime(CLOCK_MONOTONIC, &t_fpga);
+
+    for (uint32_t i = 0; i < n_x; i++)
+        i32_to_be(io_buf + (size_t)i * 4U, y_q15[i]);
+    free(y_q15);
+
+    uint8_t hdr[MORPHE_HEADER_SIZE];
+    build_resp_header(hdr, MORPHE_OP_FIR_SIGNAL, MORPHE_DTYPE_INT32, MORPHE_STATUS_OK, n_x);
+    u32_to_be(hdr + 16, modo_efetivo);
+
+    int err = 0;
+    if (send_all(sock, hdr, sizeof hdr) < 0 || send_all(sock, io_buf, payload_bytes) < 0)
+        err = -1;
+    free(io_buf);
+    if (err < 0) return -1;
+
+    clock_gettime(CLOCK_MONOTONIC, &t_fim);
+    log_tempos("FIR_SIGNAL", &t0, &t_entrada, &t_fpga, &t_fim);
     return 0;
 }
 #endif /* MORPHE_TEM_FIR */
@@ -1468,11 +1663,12 @@ static void serve_connection(int sock, const struct sockaddr_in *peer) {
     if (conta) estado_inicio(opcode, peer);
 
     switch (opcode) {
-        case MORPHE_OP_FFT:  handle_fft(sock, dtype, n_x); break;
-        case MORPHE_OP_ADC:  handle_adc(sock, dtype, n_x, n_h, flags); break;
+        case MORPHE_OP_FFT:          handle_fft(sock, dtype, n_x); break;
+        case MORPHE_OP_ADC:          handle_adc(sock, dtype, n_x, n_h, flags); break;
         case MORPHE_OP_ADC_CONTINUO: handle_adc_continuo(sock, dtype, n_x, n_h, flags); break;
-        case MORPHE_OP_PING: handle_ping(sock); break;
-	case MORPHE_OP_FIR:  handle_fir(sock, dtype, flags, n_x, n_h); break;
+        case MORPHE_OP_PING:         handle_ping(sock); break;
+        case MORPHE_OP_FIR:          handle_fir(sock, dtype, flags, n_x, n_h); break;
+        case MORPHE_OP_FIR_SIGNAL:   handle_fir_signal(sock, dtype, flags, n_x, n_h); break;
         default:
             send_error(sock, opcode, MORPHE_STATUS_BAD_OPCODE, "opcode desconhecido");
             break;

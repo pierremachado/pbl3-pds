@@ -76,8 +76,13 @@
 
 /* ---- FIR (filtro passa-baixas por janelamento em Q15.16) ---------------- */
 
+/* O hardware FIR.v processa blocos de 1024 amostras com ate 512 taps em
+ * formato Q15.16. Para sinais maiores que 1024 amostras, o servidor divide
+ * em blocos via overlap-save. */
 #define MORPHE_FIR_N_SAMPLES    1024
 #define MORPHE_FIR_N_TAPS_MAX   512
 #define MORPHE_FIR_PATH_MAX     512
+#define MORPHE_FIR_SIGNAL_N_MAX 4000000 /* ~4M amostras (~16 MB, ~90s a 44.1 kHz) */
+#define MORPHE_FIR_FC_DEFAULT   3725U   /* fc padrao (Hz) quando n_h == 0 */
 
 #endif /* MORPHE_CONFIG_H */

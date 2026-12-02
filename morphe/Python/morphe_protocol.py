@@ -59,6 +59,25 @@ OP_FFT  = 2
 OP_PING = 3   # descoberta de servico
 OP_ADC  = 7   # captura do LTC2308 (adc_captura.v); n_h = divisor, flags = config
 OP_ADC_CONTINUO = 8   # a mesma, sem limite de tamanho: resposta em blocos
+OP_FIR  = 10  # filtro FIR em blocos sobre arquivo .wav na placa
+OP_FIR_SIGNAL = 11  # filtro FIR em blocos sobre sinal int32 Q15.16 via TCP
+
+# Modos do FIR enviados no campo flags do cabecalho (ver morphe_protocol.h).
+FIR_MODO_SW    = 0   # le SW[2:0] da placa (on/off e janela)
+FIR_MODO_RET   = 1   # Retangular (127 taps)
+FIR_MODO_HAMM  = 2   # Hamming (253 taps)
+FIR_MODO_BLACK = 3   # Blackman (379 taps)
+FIR_MODO_HANN  = 4   # Hanning (253 taps)
+FIR_MODO_OFF   = 5   # Bypass (sem filtrar)
+
+FIR_MODO_NOMES = {
+    FIR_MODO_SW:    "Switches da placa (SW[2:0])",
+    FIR_MODO_RET:   "Retangular (127 taps)",
+    FIR_MODO_HAMM:  "Hamming (253 taps)",
+    FIR_MODO_BLACK: "Blackman (379 taps)",
+    FIR_MODO_HANN:  "Hanning (253 taps)",
+    FIR_MODO_OFF:   "Bypass / Desligado (OFF)",
+}
 
 # Estado de cada bloco da resposta do OP_ADC_CONTINUO (ver morphe_protocol.h).
 ADC_BLOCO_SEGUE = 0
@@ -206,6 +225,52 @@ def build_ping_request() -> bytes:
     )
 
 
+def build_fir_wav_request(in_path: str, fc_hz: int = 3725,
+                          modo: int = FIR_MODO_SW) -> bytes:
+    """Request do FIR sobre arquivo .wav ja existente na placa (OP_FIR = 10).
+
+    in_path : caminho do arquivo .wav no filesystem do HPS da placa
+    fc_hz   : frequencia de corte em Hz (0 = padrao do servidor)
+    modo    : 0=SW[2:0], 1=Retangular, 2=Hamming, 3=Blackman, 4=Hanning, 5=OFF
+    """
+    path_bytes = in_path.encode("utf-8")
+    if not path_bytes:
+        raise ValueError("Caminho do arquivo .wav na placa nao pode ser vazio")
+    if not (0 <= int(modo) <= FIR_MODO_OFF):
+        raise ValueError(f"Modo FIR invalido: {modo}")
+    hdr = struct.pack(
+        ">IHHHHII",
+        MAGIC_REQ, VERSION, OP_FIR, DTYPE_INT32, int(modo),
+        len(path_bytes), int(fc_hz),
+    )
+    return hdr + path_bytes
+
+
+def build_fir_signal_request(x_q: np.ndarray, fs_hz: int, fc_hz: int = 3725,
+                             modo: int = FIR_MODO_SW) -> bytes:
+    """Request do FIR sobre sinal Q15.16 enviado via TCP (OP_FIR_SIGNAL = 11).
+
+    x_q   : amostras inteiras em Q15.16 (int32/int64)
+    fs_hz : frequencia de amostragem do sinal em Hz (> 0)
+    fc_hz : frequencia de corte em Hz (0 = padrao do servidor; < fs_hz / 2)
+    modo  : 0=SW[2:0], 1=Retangular, 2=Hamming, 3=Blackman, 4=Hanning, 5=OFF
+    """
+    x_arr = np.asarray(x_q)
+    if x_arr.size == 0:
+        raise ValueError("Sinal de entrada vazio")
+    if int(fs_hz) <= 0:
+        raise ValueError(f"fs_hz deve ser > 0 (veio {fs_hz})")
+    if not (0 <= int(modo) <= FIR_MODO_OFF):
+        raise ValueError(f"Modo FIR invalido: {modo}")
+    hdr = struct.pack(
+        ">IHHHHII",
+        MAGIC_REQ, VERSION, OP_FIR_SIGNAL, DTYPE_INT32, int(modo),
+        int(x_arr.size), int(fc_hz),
+    )
+    fs_be = struct.pack(">I", int(fs_hz))
+    return hdr + fs_be + pack_samples(x_arr, DTYPE_INT32)
+
+
 @dataclass
 class Response:
     opcode: int
@@ -281,8 +346,8 @@ class TcpClient:
                 body_size = n_out  # mensagem de erro em bytes
             elif opcode == OP_FFT:
                 body_size = n_out * 8  # float32 complex = 8 bytes por amostra
-            elif opcode == OP_PING:
-                body_size = n_out  # PING: n_out e o tamanho em bytes do texto
+            elif opcode in (OP_PING, OP_FIR):
+                body_size = n_out  # texto UTF-8 em bytes (PING ou caminho salvo no FIR)
             else:
                 body_size = n_out * (4 if dtype_code in (DTYPE_INT32, DTYPE_FLOAT32) else 0)
 
@@ -325,6 +390,27 @@ def decode_fft_response(resp: Response, scale: float = 1.0) -> np.ndarray:
     re = interleaved[0::2].astype(np.float64)
     im = interleaved[1::2].astype(np.float64)
     return (re + 1j * im) / scale
+
+
+def decode_fir_wav_response(resp: Response) -> tuple[str, int]:
+    """Decodifica resposta de OP_FIR: (caminho_saida_na_placa, modo_efetivo)."""
+    if not resp.ok:
+        raise RuntimeError(f"erro do servidor: {resp.payload.decode('utf-8', 'replace')}")
+    if resp.opcode != OP_FIR:
+        raise ValueError(f"esperado opcode FIR, veio {resp.opcode}")
+    out_path = resp.payload.decode("utf-8", "replace")
+    return out_path, int(resp.extra)
+
+
+def decode_fir_signal_response(resp: Response) -> tuple[np.ndarray, int]:
+    """Decodifica resposta de OP_FIR_SIGNAL: (y_q1516 int64, modo_efetivo)."""
+    if not resp.ok:
+        raise RuntimeError(f"erro do servidor: {resp.payload.decode('utf-8', 'replace')}")
+    if resp.opcode != OP_FIR_SIGNAL:
+        raise ValueError(f"esperado opcode FIR_SIGNAL, veio {resp.opcode}")
+    be = _np_dtype_be(resp.dtype_code)
+    arr = np.frombuffer(resp.payload, dtype=be, count=resp.n_out).astype(np.int64)
+    return arr, int(resp.extra)
 
 
 # ---- descoberta de servidores na rede local -------------------------------
@@ -387,6 +473,10 @@ class ServerInfo:
         return self.info.get("adc_n_max", "?")
 
     @property
+    def fir_n_samples(self) -> str:
+        return self.info.get("fir_n_samples", "0")
+
+    @property
     def version(self) -> str:
         return self.info.get("version", "?")
 
@@ -415,6 +505,7 @@ ESTADO_PEDIDO = b"MRPS?"
 
 NOMES_OPERACAO = {
     "fft": "FFT", "adc": "captura do ADC", "adc_continuo": "captura contínua do ADC",
+    "fir": "filtro FIR (.wav)", "fir_sinal": "filtro FIR (sinal)",
 }
 
 
