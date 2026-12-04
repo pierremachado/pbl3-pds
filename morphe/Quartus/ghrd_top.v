@@ -412,17 +412,21 @@ adc_captura #(
 assign FPGA_I2C_SCLK = 1'bz;
 assign FPGA_I2C_SDAT = 1'bz;
 
-// Displays de 7 segmentos apagados (ativos em 0).
-//assign HEX0 = 7'h7F;
-//assign HEX1 = 7'h7F;
-//assign HEX2 = 7'h7F;
-assign HEX3 = 7'h7F;
-assign HEX4 = 7'h7F;
-assign HEX5 = 7'h7F;
-
-wire [3:0] fft_debug_state;
+// Status do filtro FIR nos LEDs vermelhos da esquerda (via HPS gp_out[3:0]):
+//   LEDR[9] = Lendo       (hps_gpo[0])
+//   LEDR[8] = Processando (hps_gpo[1] ou bloco FIR ativo em hardware)
+//   LEDR[7] = Gravando    (hps_gpo[2])
+//   LEDR[6] = Erro        (hps_gpo[3])
+//   LEDR[5:4] = apagados
+//   LEDR[3:0] = debug da FFT
+wire [31:0] hps_gpo;
+wire [3:0]  fft_debug_state;
+assign LEDR[9]   = hps_gpo[0];
+assign LEDR[8]   = hps_gpo[1] | (fir_start & ~fir_done);
+assign LEDR[7]   = hps_gpo[2];
+assign LEDR[6]   = hps_gpo[3];
+assign LEDR[5:4] = 2'b00;
 assign LEDR[3:0] = fft_debug_state;
-assign LEDR[9:4] = 6'b0;
 
 // ===========================================================================================
 // INSTANTIATION: FFT Wrapper
@@ -636,7 +640,7 @@ soc_system u0 (
     .hps_0_hps_io_hps_io_gpio_inst_GPIO61  ( HPS_GSENSOR_INT),      //                               .hps_io_gpio_inst_GPIO61
 
     .hps_0_h2f_gp_gp_in                    (MORPHE_ASSINATURA),     //                   hps_0_h2f_gp.gp_in
-    .hps_0_h2f_gp_gp_out                   (),                      //                               .gp_out
+    .hps_0_h2f_gp_gp_out                   (hps_gpo),               //                               .gp_out
 
     .hps_0_f2h_stm_hw_events_stm_hwevents  (stm_hw_events),         //        hps_0_f2h_stm_hw_events.stm_hwevents
     .hps_0_h2f_reset_reset_n               (hps_fpga_reset_n),      //                hps_0_h2f_reset.reset_n
@@ -648,7 +652,7 @@ soc_system u0 (
     .fir_start_export (fir_start),
     .fir_done_export  (fir_done),
 	 .fir_n_taps_export (fir_n_taps),
-    .fir_sw_export     (SW[2:0]),
+    .fir_sw_export     ({SW[8:7], SW[9]}),
 
     .fir_x_address    (fir_x_address),
     .fir_x_clken      (fir_x_clken),
@@ -750,17 +754,15 @@ fir #(
     .y_sram_write      (fir_y_write)
 );
 
-// --- Controle do painel: SW[0] -> HEX0 (On/Off), SW[2:1] -> HEX1 (Janela) ---
+// --- Controle do painel: SW[9] -> HEX5..HEX3 (On/OFF), SW[8:7] -> HEX0 (r/H/b/h) ---
 controle_painel u_controle_painel (
     .SW   (SW),
-    .HEX0 (HEX0),
-    .HEX1 (HEX1)
-);
-
-// --- Teste isolado do decodificador: SW[6:3] -> HEX2 (0 a F) ---
-hex_to_7seg u_hex_teste (
-    .digito (SW[6:3]),
-    .seg    (HEX2)
+    .HEX5 (HEX5),
+    .HEX4 (HEX4),
+    .HEX3 (HEX3),
+    .HEX2 (HEX2),
+    .HEX1 (HEX1),
+    .HEX0 (HEX0)
 );
 
 endmodule

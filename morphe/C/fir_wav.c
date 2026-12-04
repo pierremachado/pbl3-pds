@@ -12,10 +12,18 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-#define LW_BASE   0xFF200000U
-#define LW_SPAN   0x00005000U
-#define H2F_BASE  0xC0000000U
-#define H2F_SPAN  0x00050000U
+#define LW_BASE      0xFF200000U
+#define LW_SPAN      0x00005000U
+#define H2F_BASE     0xC0000000U
+#define H2F_SPAN     0x00050000U
+#define FPGAMGR_BASE 0xFF706000U
+#define FPGAMGR_SPAN 0x00001000U
+#define FPGAMGR_GPO  0x10U
+#define FIR_LED_OFF      0x0U
+#define FIR_LED_LENDO    (1U << 0) /* LEDR[9] */
+#define FIR_LED_PROC     (1U << 1) /* LEDR[8] */
+#define FIR_LED_GRAVANDO (1U << 2) /* LEDR[7] */
+#define FIR_LED_ERRO     (1U << 3) /* LEDR[6] */
 #define N_SAMPLES 1024
 
 typedef struct {
@@ -195,20 +203,28 @@ int main(int argc, char **argv) {
     double fc = (argc >= 4) ? atof(argv[3]) : 3350.0;
     const char *modo = (argc >= 5) ? argv[4] : "sw";
 
-    WavData wav;
-    if (read_wav(in_path, &wav) != 0) return 1;
-    printf("WAV: %u Hz | %u bits (fmt=%u) | %u canais | %u amostras\n",
-           wav.sample_rate, wav.bits_per_sample, wav.audio_format,
-           wav.num_channels, wav.num_frames);
-
     int fd = open("/dev/mem", O_RDWR | O_SYNC);
     if (fd < 0) { perror("open /dev/mem"); return 1; }
 
     void *lw_map  = mmap(NULL, LW_SPAN,  PROT_READ | PROT_WRITE, MAP_SHARED, fd, LW_BASE);
     void *h2f_map = mmap(NULL, H2F_SPAN, PROT_READ | PROT_WRITE, MAP_SHARED, fd, H2F_BASE);
+    void *mgr_map = mmap(NULL, FPGAMGR_SPAN, PROT_READ | PROT_WRITE, MAP_SHARED, fd, FPGAMGR_BASE);
     if (lw_map == MAP_FAILED || h2f_map == MAP_FAILED) {
         perror("mmap"); close(fd); return 1;
     }
+    volatile uint32_t *fpgamgr_gpo = (mgr_map != MAP_FAILED)
+        ? (volatile uint32_t *)((char *)mgr_map + FPGAMGR_GPO) : NULL;
+    #define SET_LEDS(m) do { if (fpgamgr_gpo) *fpgamgr_gpo = (m); } while (0)
+
+    SET_LEDS(FIR_LED_LENDO);
+    WavData wav;
+    if (read_wav(in_path, &wav) != 0) {
+        SET_LEDS(FIR_LED_ERRO);
+        return 1;
+    }
+    printf("WAV: %u Hz | %u bits (fmt=%u) | %u canais | %u amostras\n",
+           wav.sample_rate, wav.bits_per_sample, wav.audio_format,
+           wav.num_channels, wav.num_frames);
 
     volatile uint32_t *fir_start  = (volatile uint32_t *)((char *)lw_map  + FIR_START_BASE);
     volatile uint32_t *fir_done   = (volatile uint32_t *)((char *)lw_map  + FIR_DONE_BASE);
@@ -226,7 +242,7 @@ int main(int argc, char **argv) {
         uint32_t sw = *fir_sw & 0x7U;
         ativo = (sw & 1U) ? 1 : 0;
         tipo  = (int)((sw >> 1) & 0x3U); /* 00:ret, 01:hamm, 10:black, 11:hann */
-        printf("Switches SW[2:0] = 0x%X -> %s\n", sw, ativo ? "ON" : "OFF (bypass)");
+        printf("Switches SW[9:7] = 0x%X -> %s\n", sw, ativo ? "ON" : "OFF (bypass)");
     } else if (strcmp(modo, "off")   == 0) { ativo = 0; }
       else if (strcmp(modo, "ret")   == 0) { tipo = 0; }
       else if (strcmp(modo, "hamm")  == 0) { tipo = 1; }
@@ -234,7 +250,9 @@ int main(int argc, char **argv) {
       else if (strcmp(modo, "hann")  == 0) { tipo = 3; }
 
     double *y_out = (double *)malloc(wav.num_frames * sizeof(double));
-    if (!y_out) return 1;
+    if (!y_out) { SET_LEDS(FIR_LED_ERRO); return 1; }
+
+    SET_LEDS(FIR_LED_PROC);
 
     if (!ativo) {
         memcpy(y_out, wav.samples, wav.num_frames * sizeof(double));
@@ -268,7 +286,7 @@ int main(int argc, char **argv) {
             *fir_start = 1;
             uint32_t t = 0;
             while ((*fir_done & 1U) == 0U) {
-                if (++t > 50000000U) { fprintf(stderr, "Timeout esperando fir_done=1!\n"); return 2; }
+                if (++t > 50000000U) { SET_LEDS(FIR_LED_ERRO); fprintf(stderr, "Timeout esperando fir_done=1!\n"); return 2; }
             }
 
             uint32_t count = (wav.num_frames - pos < (uint32_t)step) ? (wav.num_frames - pos) : (uint32_t)step;
@@ -280,7 +298,7 @@ int main(int argc, char **argv) {
             *fir_start = 0;
             t = 0;
             while ((*fir_done & 1U) != 0U) {
-                if (++t > 50000000U) { fprintf(stderr, "Timeout esperando fir_done=0!\n"); return 2; }
+                if (++t > 50000000U) { SET_LEDS(FIR_LED_ERRO); fprintf(stderr, "Timeout esperando fir_done=0!\n"); return 2; }
             }
             blocos++;
         }
@@ -289,13 +307,20 @@ int main(int argc, char **argv) {
         printf("Concluido! %u blocos de 1024 amostras processados na FPGA.\n", blocos);
     }
 
-    if (write_wav_mono(out_path, &wav, y_out) == 0)
+    SET_LEDS(FIR_LED_GRAVANDO);
+    int rc_write = write_wav_mono(out_path, &wav, y_out);
+    if (rc_write == 0) {
         printf("Arquivo salvo: %s\n", out_path);
+        SET_LEDS(FIR_LED_OFF);
+    } else {
+        SET_LEDS(FIR_LED_ERRO);
+    }
 
     free(y_out);
     free(wav.samples);
+    if (mgr_map != MAP_FAILED) munmap(mgr_map, FPGAMGR_SPAN);
     munmap(lw_map, LW_SPAN);
     munmap(h2f_map, H2F_SPAN);
     close(fd);
-    return 0;
+    return (rc_write == 0) ? 0 : 1;
 }

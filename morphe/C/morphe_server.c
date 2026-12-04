@@ -155,9 +155,22 @@ static int    g_fd_mem    = -1;
  * aplicativo, ao abrir) e nao ha marca. Um bitstream de antes disso nao tem a
  * assinatura e continua dependendo da marca. */
 #define FPGAMGR_BASE       0xFF706000U
+#define FPGAMGR_GPO        0x10U
 #define FPGAMGR_GPI        0x14U
 #define MORPHE_ASSINATURA  0x4D525048U   /* "MRPH" */
+
+/* Bits de status do filtro FIR nos LEDs (LEDR[9:6] via hps_0_h2f_gp_gp_out) */
+#define FIR_LED_OFF        0x0U
+#define FIR_LED_LENDO      (1U << 0)     /* LEDR[9]: Lendo arquivo/sinal */
+#define FIR_LED_PROC       (1U << 1)     /* LEDR[8]: Processando na FPGA */
+#define FIR_LED_GRAVANDO   (1U << 2)     /* LEDR[7]: Gravando saida */
+#define FIR_LED_ERRO       (1U << 3)     /* LEDR[6]: Erro */
+
 static volatile uint32_t *g_fpgamgr = NULL;
+
+static void fir_set_leds(uint32_t mask) {
+    if (g_fpgamgr) g_fpgamgr[FPGAMGR_GPO / 4] = mask;
+}
 static int    g_pios_zerados = 0;
 static void  *g_fpga_virt = NULL;   
 static void  *g_lw_virt   = NULL;   
@@ -406,13 +419,16 @@ static int fpga_init(void) {
                      MAP_SHARED, g_fd_mem, LW_BRIDGE_BASE);
     if (g_lw_virt == MAP_FAILED) return -1;
 
-    /* Sem esta pagina o servidor segue so com a marca, como antes. */
-    void *mgr_pag = mmap(NULL, _MORPHE_PAGE_SIZE, PROT_READ, MAP_SHARED, g_fd_mem,
+    /* Sem esta pagina o servidor segue so com a marca, como antes.
+     * PROT_READ | PROT_WRITE tambem permite escrever FPGAMGR_GPO (status LEDs). */
+    void *mgr_pag = mmap(NULL, _MORPHE_PAGE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, g_fd_mem,
                          FPGAMGR_BASE);
     if (mgr_pag == MAP_FAILED)
         LOG("FPGA manager nao mapeado (%s): so a marca indica FPGA preparada", strerror(errno));
-    else
+    else {
         g_fpgamgr = (volatile uint32_t *) mgr_pag;
+        fir_set_leds(FIR_LED_OFF);
+    }
 
     g_fft_xn_re   = (int32_t *)((char *)g_fpga_virt + FFT_XN_RE_BASE);
     g_fft_xn_imag = (int32_t *)((char *)g_fpga_virt + FFT_XN_IMAG_BASE);
@@ -515,6 +531,7 @@ static int recusar_sem_fpga(int sock, uint16_t op, const char *nome) {
 }
 
 static void fpga_shutdown(void) {
+    fir_set_leds(FIR_LED_OFF);
     if (g_fpga_virt) munmap(g_fpga_virt, MORPHE_ONCHIP_MMAP_SPAN);
     if (g_lw_virt)   munmap(g_lw_virt,   LW_BRIDGE_SPAN);
     if (g_fpgamgr)   munmap((void *) g_fpgamgr, _MORPHE_PAGE_SIZE);
@@ -1418,7 +1435,7 @@ static int fir_checa_fpga(int sock, uint16_t op) {
     return 0;
 }
 
-/* Resolve o modo do FIR a partir do campo flags (lendo SW[2:0] se modo == SW).
+/* Resolve o modo do FIR a partir do campo flags (lendo SW[9:7] se modo == SW).
  * modo_efetivo_out recebe 1=RET, 2=HAMM, 3=BLACK, 4=HANN ou 5=OFF. */
 static void fir_resolver_modo(uint16_t flags, int *ativo_out, int *tipo_out,
                               uint32_t *modo_efetivo_out) {
@@ -1428,7 +1445,7 @@ static void fir_resolver_modo(uint16_t flags, int *ativo_out, int *tipo_out,
         uint32_t sw = (*g_pio_fir_sw) & 0x7U;
         ativo = (sw & 1U) ? 1 : 0;
         tipo  = (int)((sw >> 1) & 0x3U);
-        LOG("  -> Switches SW[2:0] = 0x%X (%s, tipo=%d)", sw, ativo ? "ON" : "OFF", tipo);
+        LOG("  -> Switches SW[9:7] = 0x%X (%s, tipo=%d)", sw, ativo ? "ON" : "OFF", tipo);
     } else if (flags == MORPHE_FIR_MODO_OFF) {
         ativo = 0;
     } else {
@@ -1504,9 +1521,12 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
     in_path[n_x] = '\0';
     LOG("  -> FIR (.wav) caminho recebido: '%s'", in_path);
 
+    fir_set_leds(FIR_LED_LENDO);
+
     char wav_err[MORPHE_FIR_PATH_MAX + 160];
     FirWavData wav;
     if (fir_read_wav(in_path, &wav, wav_err, sizeof wav_err) != 0) {
+        fir_set_leds(FIR_LED_ERRO);
         char msg[MORPHE_FIR_PATH_MAX + 192];
         snprintf(msg, sizeof msg, "FIR: %s", wav_err);
         return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_INTERNAL_ERROR, msg);
@@ -1514,6 +1534,7 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
 
     uint32_t fc_hz = (n_h > 0) ? n_h : MORPHE_FIR_FC_DEFAULT;
     if ((double)fc_hz >= 0.5 * (double)wav.sample_rate) {
+        fir_set_leds(FIR_LED_ERRO);
         free(wav.samples);
         return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_BAD_SIZE,
                           "FIR: fc deve ser menor que fs/2");
@@ -1531,11 +1552,13 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
 
     double *y_out = (double *)malloc(wav.num_frames * sizeof(double));
     if (!y_out) {
+        fir_set_leds(FIR_LED_ERRO);
         free(wav.samples);
         return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_INTERNAL_ERROR, "FIR: sem memoria");
     }
 
     clock_gettime(CLOCK_MONOTONIC, &t_entrada);
+    fir_set_leds(FIR_LED_PROC);
 
     if (!ativo) {
         memcpy(y_out, wav.samples, wav.num_frames * sizeof(double));
@@ -1546,6 +1569,7 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
         int32_t *x_q15 = (int32_t *)malloc(wav.num_frames * sizeof(int32_t));
         int32_t *y_q15 = (int32_t *)malloc(wav.num_frames * sizeof(int32_t));
         if (!x_q15 || !y_q15) {
+            fir_set_leds(FIR_LED_ERRO);
             free(x_q15); free(y_q15); free(y_out); free(wav.samples);
             return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_INTERNAL_ERROR, "FIR: sem memoria");
         }
@@ -1556,6 +1580,7 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
                                         tipo, (double)fc_hz, (double)wav.sample_rate);
         free(x_q15);
         if (rc < 0) {
+            fir_set_leds(FIR_LED_ERRO);
             free(y_q15); free(y_out); free(wav.samples);
             return send_error(sock, MORPHE_OP_FIR, MORPHE_STATUS_FPGA_TIMEOUT,
                               "FIR: timeout esperando done");
@@ -1566,6 +1591,7 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
     }
 
     clock_gettime(CLOCK_MONOTONIC, &t_fpga);
+    fir_set_leds(FIR_LED_GRAVANDO);
 
     int ok_gravar = fir_write_wav_mono(out_path, &wav, y_out);
     int save_errno = ok_gravar != 0 ? errno : 0;
@@ -1573,6 +1599,7 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
     free(wav.samples);
 
     if (ok_gravar != 0) {
+        fir_set_leds(FIR_LED_ERRO);
         char msg[2 * MORPHE_FIR_PATH_MAX + 160];
         snprintf(msg, sizeof msg, "FIR: erro ao salvar '%s': %s",
                  out_path, save_errno ? strerror(save_errno) : "falha de escrita");
@@ -1583,9 +1610,12 @@ static int handle_fir(int sock, uint16_t dtype, uint16_t flags, uint32_t n_x, ui
     uint8_t hdr[MORPHE_HEADER_SIZE];
     build_resp_header(hdr, MORPHE_OP_FIR, MORPHE_DTYPE_FLOAT32, MORPHE_STATUS_OK, out_len);
     u32_to_be(hdr + 16, modo_efetivo);
-    if (send_all(sock, hdr, sizeof hdr) < 0) return -1;
-    if (send_all(sock, out_path, out_len) < 0) return -1;
+    if (send_all(sock, hdr, sizeof hdr) < 0 || send_all(sock, out_path, out_len) < 0) {
+        fir_set_leds(FIR_LED_ERRO);
+        return -1;
+    }
 
+    fir_set_leds(FIR_LED_OFF);
     clock_gettime(CLOCK_MONOTONIC, &t_fim);
     LOG("  -> FIR (.wav) concluido: %s (modo=%u)", out_path, modo_efetivo);
     log_tempos("FIR_WAV", &t0, &t_entrada, &t_fpga, &t_fim);
@@ -1610,24 +1640,32 @@ static int handle_fir_signal(int sock, uint16_t dtype, uint16_t flags, uint32_t 
 
     struct timespec t0, t_entrada, t_fpga, t_fim;
     clock_gettime(CLOCK_MONOTONIC, &t0);
+    fir_set_leds(FIR_LED_LENDO);
 
     uint8_t fs_buf[4];
-    if (recv_exact(sock, fs_buf, 4) < 0) return -1;
+    if (recv_exact(sock, fs_buf, 4) < 0) {
+        fir_set_leds(FIR_LED_ERRO);
+        return -1;
+    }
     uint32_t fs_hz = u32_from_be(fs_buf);
 
     size_t payload_bytes = (size_t)n_x * 4U;
     uint8_t *io_buf = (uint8_t *)malloc(payload_bytes);
-    if (!io_buf)
+    if (!io_buf) {
+        fir_set_leds(FIR_LED_ERRO);
         return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_INTERNAL_ERROR,
                           "FIR_SIGNAL: sem memoria para buffer de rede");
+    }
 
     if (recv_exact(sock, io_buf, payload_bytes) < 0) {
+        fir_set_leds(FIR_LED_ERRO);
         free(io_buf);
         return -1;
     }
 
     uint32_t fc_hz = (n_h > 0) ? n_h : MORPHE_FIR_FC_DEFAULT;
     if (fs_hz == 0 || (double)fc_hz >= 0.5 * (double)fs_hz) {
+        fir_set_leds(FIR_LED_ERRO);
         free(io_buf);
         return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_BAD_SIZE,
                           "FIR_SIGNAL: exige fs > 0 e fc < fs/2");
@@ -1636,6 +1674,7 @@ static int handle_fir_signal(int sock, uint16_t dtype, uint16_t flags, uint32_t 
     int32_t *x_q15 = (int32_t *)malloc((size_t)n_x * sizeof(int32_t));
     int32_t *y_q15 = (int32_t *)malloc((size_t)n_x * sizeof(int32_t));
     if (!x_q15 || !y_q15) {
+        fir_set_leds(FIR_LED_ERRO);
         free(x_q15); free(y_q15); free(io_buf);
         return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_INTERNAL_ERROR,
                           "FIR_SIGNAL: sem memoria");
@@ -1648,6 +1687,7 @@ static int handle_fir_signal(int sock, uint16_t dtype, uint16_t flags, uint32_t 
     fir_resolver_modo(flags, &ativo, &tipo, &modo_efetivo);
 
     clock_gettime(CLOCK_MONOTONIC, &t_entrada);
+    fir_set_leds(FIR_LED_PROC);
 
     if (!ativo) {
         memcpy(y_q15, x_q15, (size_t)n_x * sizeof(int32_t));
@@ -1656,6 +1696,7 @@ static int handle_fir_signal(int sock, uint16_t dtype, uint16_t flags, uint32_t 
         LOG("  -> Filtrando (sinal): %s | fc=%u Hz | fs=%u Hz | %u amostras",
             nomes_slug[tipo], fc_hz, fs_hz, n_x);
         if (fir_filtrar_q1516_fpga(x_q15, y_q15, n_x, tipo, (double)fc_hz, (double)fs_hz) < 0) {
+            fir_set_leds(FIR_LED_ERRO);
             free(x_q15); free(y_q15); free(io_buf);
             return send_error(sock, MORPHE_OP_FIR_SIGNAL, MORPHE_STATUS_FPGA_TIMEOUT,
                               "FIR_SIGNAL: timeout esperando done");
@@ -1664,6 +1705,7 @@ static int handle_fir_signal(int sock, uint16_t dtype, uint16_t flags, uint32_t 
     free(x_q15);
 
     clock_gettime(CLOCK_MONOTONIC, &t_fpga);
+    fir_set_leds(FIR_LED_GRAVANDO);
 
     for (uint32_t i = 0; i < n_x; i++)
         i32_to_be(io_buf + (size_t)i * 4U, y_q15[i]);
@@ -1677,6 +1719,7 @@ static int handle_fir_signal(int sock, uint16_t dtype, uint16_t flags, uint32_t 
     if (send_all(sock, hdr, sizeof hdr) < 0 || send_all(sock, io_buf, payload_bytes) < 0)
         err = -1;
     free(io_buf);
+    fir_set_leds(err < 0 ? FIR_LED_ERRO : FIR_LED_OFF);
     if (err < 0) return -1;
 
     clock_gettime(CLOCK_MONOTONIC, &t_fim);
