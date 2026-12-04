@@ -1,0 +1,61 @@
+# RELATORIO DE VALIDACAO NUMERICA — FILTRO FIR MORPHE (FPGA vs SOFTWARE)
+# gerado:        2026-12-03 20:52:00
+# bundle:        /home/alunopds/pbl3-pds/outputs/mrph/hann_3350.mrph
+# bundle_saved:  2026-12-03 20:09:58
+# sinal_entrada: x[n] - SinalRuidoso.wav (352800 amostras, fs=44100 Hz)
+
+## 1. PARAMETROS DO FILTRO
+janela:                  Hanning
+n_taps (N):              253
+fc_hz:                   3350.0 Hz
+fs_hz:                   44100.0 Hz
+n_amostras:              352800
+atraso_de_grupo:         126.0 amostras (2.857 ms)
+
+## 2. VERIFICACAO BIT-A-BIT (FPGA Q15.16 vs REFERENCIA NUMPY Q15.16)
+amostras_identicas:      352800 / 352800 (100.0000%)
+erro_max_lsb:            0 LSB (0.000000e+00)
+rmse:                    0.000000e+00
+snr_db:                  infinito (exato)
+
+## 3. VERIFICACAO NO DOMINIO DO TEMPO (FPGA Q15.16 vs REFERENCIA FLOAT64)
+erro_abs_max_global:     1.932200e-03
+erro_rms_global:         3.248390e-05
+sqnr_global_db:          69.36 dB
+erro_abs_max_interno:    1.204417e-04  (sem bordas transitorias)
+erro_rms_interno:        2.191988e-05
+sqnr_interno_db:         70.09 dB
+
+## 4. ANALISE DE QUANTIZACAO Q15.16 (32 BITS COM SINAL)
+resolucao_1_lsb:         1.525879e-05 (2^-16)
+limite_arredond_h:       7.629395e-06 (0.5 LSB = 2^-17)
+erro_max_coef_h:         7.476317e-06  [OK <= 0.5 LSB: True]
+erro_rms_coef_h:         4.613976e-06
+erro_max_entrada_x:      7.629391e-06
+cota_teorica_erro_y:     1.920514e-01
+dentro_tolerancia:       True
+
+## 5. ANALISE DE OVERFLOW E SATURACAO
+faixa_q1516:             [-32768.0, 32767.999985]
+faixa_entrada_x:         [-48.503067, 185.146530] (0.565% da escala)
+faixa_saida_y_fpga:      [-3.875763, 15.131012] (0.046% da escala)
+saturacoes_entrada_q15:  0
+saturacoes_saida_q15:    0
+acumulador_hw_bits:      80 bits signed (pior caso usa 41 bits; folga = 38 bits)
+overflow_acumulador:     False
+amostras_|y|>1 (WAV):    42 (0.0119% — clipping apenas na gravacao .wav, nao na FPGA)
+
+## 6. VERIFICACAO NO DOMINIO DA FREQUENCIA (|Y_fpga(f)| vs |Y_float(f)|)
+erro_espectral_max:      7.611899e-06
+erro_espectral_rms:      5.450266e-08
+snr_espectral_db:        69.39 dB
+atenuacao_ruido_fpga:    80.63 dB (f >= 4000 Hz)
+atenuacao_ruido_float:   83.63 dB (f >= 4000 Hz)
+
+## 7. RESPOSTA EM FREQUENCIA DO FILTRO H(f) (FLOAT64 vs Q15.16)
+erro_max_|Hq - Hflt|:    2.410418e-04
+erro_rms_|Hq - Hflt|:    7.220948e-05
+ripple_passband_float:   0.0268 dB (f <= 2914 Hz)
+ripple_passband_q1516:   0.0265 dB
+atten_stopband_float:    54.62 dB (f >= 3786 Hz)
+atten_stopband_q1516:    54.17 dB

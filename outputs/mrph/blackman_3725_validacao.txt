@@ -1,0 +1,61 @@
+# RELATORIO DE VALIDACAO NUMERICA — FILTRO FIR MORPHE (FPGA vs SOFTWARE)
+# gerado:        2026-12-03 21:00:23
+# bundle:        /home/alunopds/pbl3-pds/outputs/mrph/blackman_3725.mrph
+# bundle_saved:  2026-12-03 20:56:32
+# sinal_entrada: x[n] - SinalRuidoso.wav (352800 amostras, fs=44100 Hz)
+
+## 1. PARAMETROS DO FILTRO
+janela:                  Blackman
+n_taps (N):              379
+fc_hz:                   3725.0 Hz
+fs_hz:                   44100.0 Hz
+n_amostras:              352800
+atraso_de_grupo:         189.0 amostras (4.286 ms)
+
+## 2. VERIFICACAO BIT-A-BIT (FPGA Q15.16 vs REFERENCIA NUMPY Q15.16)
+amostras_identicas:      352800 / 352800 (100.0000%)
+erro_max_lsb:            0 LSB (0.000000e+00)
+rmse:                    0.000000e+00
+snr_db:                  infinito (exato)
+
+## 3. VERIFICACAO NO DOMINIO DO TEMPO (FPGA Q15.16 vs REFERENCIA FLOAT64)
+erro_abs_max_global:     1.924984e-03
+erro_rms_global:         3.770100e-05
+sqnr_global_db:          68.50 dB
+erro_abs_max_interno:    1.591747e-04  (sem bordas transitorias)
+erro_rms_interno:        2.517058e-05
+sqnr_interno_db:         68.91 dB
+
+## 4. ANALISE DE QUANTIZACAO Q15.16 (32 BITS COM SINAL)
+resolucao_1_lsb:         1.525879e-05 (2^-16)
+limite_arredond_h:       7.629395e-06 (0.5 LSB = 2^-17)
+erro_max_coef_h:         7.627715e-06  [OK <= 0.5 LSB: True]
+erro_rms_coef_h:         4.365287e-06
+erro_max_entrada_x:      7.629391e-06
+cota_teorica_erro_y:     2.665049e-01
+dentro_tolerancia:       True
+
+## 5. ANALISE DE OVERFLOW E SATURACAO
+faixa_q1516:             [-32768.0, 32767.999985]
+faixa_entrada_x:         [-48.503067, 185.146530] (0.565% da escala)
+faixa_saida_y_fpga:      [-4.945648, 17.486557] (0.053% da escala)
+saturacoes_entrada_q15:  0
+saturacoes_saida_q15:    0
+acumulador_hw_bits:      80 bits signed (pior caso usa 41 bits; folga = 38 bits)
+overflow_acumulador:     False
+amostras_|y|>1 (WAV):    52 (0.0147% — clipping apenas na gravacao .wav, nao na FPGA)
+
+## 6. VERIFICACAO NO DOMINIO DA FREQUENCIA (|Y_fpga(f)| vs |Y_float(f)|)
+erro_espectral_max:      7.634280e-06
+erro_espectral_rms:      4.864693e-08
+snr_espectral_db:        70.82 dB
+atenuacao_ruido_fpga:    68.95 dB (f >= 4375 Hz)
+atenuacao_ruido_float:   69.18 dB (f >= 4375 Hz)
+
+## 7. RESPOSTA EM FREQUENCIA DO FILTRO H(f) (FLOAT64 vs Q15.16)
+erro_max_|Hq - Hflt|:    2.372245e-04
+erro_rms_|Hq - Hflt|:    8.419706e-05
+ripple_passband_float:   0.0025 dB (f <= 3325 Hz)
+ripple_passband_q1516:   0.0034 dB
+atten_stopband_float:    75.29 dB (f >= 4125 Hz)
+atten_stopband_q1516:    70.98 dB
