@@ -1,1 +1,21 @@
 .venv
+
+# Arquivos compactados locais
+*.zip
+
+# Artefatos de compilacao LaTeX
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.nav
+*.out
+*.snm
+*.synctex*
+*.toc
+*.vrb
+docs/main.pdf

@@ -1,0 +1,141 @@
+\section{Desenvolvimento}
+
+\subsection{Análise Espectral do Áudio}
+
+\begin{frame}{Análise Espectral do Áudio}
+
+\begin{columns}[c]
+
+    \begin{column}{0.52\textwidth}
+
+        \begin{block}{Procedimento}
+            O sinal de áudio original foi analisado computacionalmente utilizando Python, com o objetivo de investigar sua distribuição espectral.
+        
+            \begin{itemize}
+                \item Leitura do arquivo no formato WAV;
+                \item Conversão para representação mono;
+                \item Cálculo da Transformada Rápida de Fourier (FFT).
+            \end{itemize}
+        \end{block}
+
+    \end{column}
+
+    \begin{column}{0.50\textwidth}
+        \centering
+
+        \includegraphics[
+            width=\textwidth
+        ]{Imagens/3.png}
+        
+    \end{column}
+
+\end{columns}
+
+\end{frame}
+
+\subsection{Projeto de Filtro}
+
+\begin{frame}{Projeto do Filtro: Especificações}
+    \begin{block}{Tipo de filtro}
+        Filtro FIR passa-baixas, isto é, atenua altas frequências. O espectro obtido demonstra que as componentes de frequências do sinal apresentam ruído nas altas frequências. 
+    \end{block}
+
+    \begin{block}{Especificações de frequência}
+        \begin{itemize}
+            \item Frequência de amostragem: $F_A=44{,}1$ kHz;
+            \item Banda de passagem: $0 \leq f \leq 3$ kHz;
+            \item Banda de transição: $3$ kHz a $3{,}7$ kHz;
+            \item Banda de rejeição: $f \geq 3{,}7$ kHz.
+        \end{itemize}
+
+        Essas informações foram suficientes para implementação da resposta ideal do filtro.
+    \end{block}
+
+\end{frame}
+
+\begin{frame}{Resposta ao Impulso Ideal}
+
+    \begin{block}{Resposta em frequência ideal}
+        O filtro passa-baixas ideal apresenta uma resposta
+        retangular no domínio da frequência:
+
+        \[
+        H_d(e^{j\omega}) =
+        \begin{cases}
+            1, & |\omega| \leq \omega_c\\
+            0, & \omega_c < |\omega| \leq \pi
+        \end{cases}
+        \]
+
+        Aplicando a transformada inversa de Fourier, obtemos:
+        \[
+        h_d[n] =
+        \begin{cases}
+        \dfrac{\omega_c}{\pi}, & n=\alpha\\[6pt]
+        \dfrac{\sin(\omega_c(n-\alpha))}
+        {\pi(n-\alpha)}, & n\neq\alpha
+        \end{cases}
+        \]
+
+        \[
+        \alpha=\frac{N-1}{2}
+        \]
+    \end{block}
+
+\end{frame}
+
+\begin{frame}{Projeto do Filtro: Cálculo dos Coeficientes}
+    \begin{block}{1. Resposta ao impulso ideal}
+        \[
+        h_d[n]=\frac{\omega_c}{\pi}
+        \operatorname{sinc}\left(
+        \frac{\omega_c}{\pi}(n-\alpha)
+        \right)
+        \]
+    \end{block}
+
+    \begin{block}{2. Aplicação da janela}
+        \[
+        h[n]=h_d[n]\cdot w[n]
+        \]
+    \end{block}
+
+    \begin{block}{3. Normalização}
+        \[
+        h_{\text{norm}}[n]=
+        \frac{h[n]}{\sum_{k=0}^{N-1}h[k]}
+        \]
+
+        A normalização é feita para garantir que o filtro tenha ganho unitário em corrente contínua (DC), ou seja, que não altere a amplitude de um sinal constante.
+    \end{block}
+\end{frame}
+
+\begin{frame}{Projeto do Filtro: Estimativa da Ordem}
+
+    \begin{block}{Critério de projeto}
+        O número de coeficientes foi estimado considerando a
+        largura da banda de transição e as características
+        espectrais de cada janela.
+    \end{block}
+
+    \begin{block}{Comprimento adotado}
+        \begin{center}
+        \begin{tabular}{|c|c|}
+            \hline
+            \textbf{Janela} & \textbf{Coeficientes ($N$)}\\
+            \hline
+            Retangular & 127\\
+            Hann & 253\\
+            Hamming & 253\\
+            Blackman & 379\\
+            \hline
+        \end{tabular}
+        \end{center}
+    \end{block}
+
+    \begin{alertblock}{Observação}
+        Os comprimentos são estimativas iniciais de projeto,
+        utilizadas para avaliar o desempenho de cada janela.
+    \end{alertblock}
+
+\end{frame}

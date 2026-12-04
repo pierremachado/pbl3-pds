@@ -1,0 +1,144 @@
+\documentclass{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[brazilian]{babel}
+\usepackage{pgfplots}
+\usepackage{tikz}
+\usepackage{amssymb}
+\usepackage{mathtools}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{colortbl}
+\usepackage{xcolor}
+
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds,calc}
+
+\graphicspath{{Imagens/}{../outputs/reports/}{../outputs/octave/}}
+
+\usetheme{Madrid}
+\usecolortheme{default}
+
+% Cores auxiliares harmonizadas com o tema Madrid padrao (para diagramas e cartoes)
+\definecolor{hpsBlue}{RGB}{45,56,145}
+\definecolor{hpsMid}{RGB}{66,82,175}
+\definecolor{hpsLight}{RGB}{236,239,252}
+\definecolor{fpgaGreen}{RGB}{27,117,74}
+\definecolor{fpgaLight}{RGB}{232,246,238}
+\definecolor{busOrange}{RGB}{204,102,20}
+\definecolor{busLight}{RGB}{254,244,232}
+\definecolor{warnRed}{RGB}{178,42,42}
+\definecolor{slateText}{RGB}{55,65,81}
+\definecolor{borderGray}{RGB}{185,194,206}
+
+% Estilos TikZ para os diagramas da secao HPS-FPGA
+\tikzset{
+    >=Stealth,
+    flowbox/.style={
+        draw=#1!85!black,
+        fill=#1!12,
+        rounded corners=4pt,
+        line width=0.8pt,
+        align=center,
+        font=\scriptsize,
+        inner sep=4.5pt
+    },
+    flowbox/.default=hpsMid,
+    titlepill/.style={
+        fill=#1,
+        text=white,
+        rounded corners=3pt,
+        font=\scriptsize\bfseries,
+        inner xsep=6pt,
+        inner ysep=2pt
+    },
+    titlepill/.default=hpsBlue,
+    membox/.style={
+        draw=fpgaGreen!90!black,
+        fill=fpgaLight,
+        rounded corners=3pt,
+        line width=0.8pt,
+        align=center,
+        font=\scriptsize,
+        inner sep=4pt
+    },
+    piobox/.style={
+        draw=busOrange!90!black,
+        fill=busLight,
+        rounded corners=3pt,
+        line width=0.8pt,
+        align=center,
+        font=\scriptsize,
+        inner sep=4pt
+    },
+    fsmnode/.style={
+        draw=hpsBlue,
+        fill=hpsLight,
+        rounded corners=4pt,
+        line width=0.8pt,
+        align=center,
+        font=\tiny\bfseries,
+        minimum height=17pt,
+        inner xsep=4pt
+    },
+    dataarrow/.style={->, line width=1.05pt, draw=hpsBlue},
+    ctrlarrow/.style={->, line width=0.95pt, draw=busOrange},
+    busline/.style={line width=1.5pt, draw=#1},
+    busline/.default=hpsMid,
+    biarrow/.style={<->, line width=1.05pt, draw=hpsMid}
+}
+
+% Cartao compacto de metrica para os slides de resultados
+\newcommand{\metriccard}[4][0pt]{%
+    \begin{tikzpicture}
+        \node[
+            draw=#2!75!black,
+            fill=#2!10,
+            rounded corners=4pt,
+            line width=0.7pt,
+            text width=\linewidth-9pt,
+            minimum height=#1,
+            inner sep=3.8pt,
+            align=left
+        ]{%
+            {\tiny\textcolor{slateText}{\textbf{#3}}}\\[-1.5pt]
+            {\footnotesize\textbf{\textcolor{#2!85!black}{#4}}}
+        };
+    \end{tikzpicture}%
+}
+
+\title{Filtragem Digital}
+
+\author{\textbf{Pierre Machado} \and \textbf{Pedro Fernandes}}
+
+\institute{\textbf{UEFS}}
+
+\date{04 de Dezembro de 2026}
+
+\AtBeginSection[]
+{
+  \begin{frame}
+    \frametitle{Sumário}\tableofcontents[currentsection]
+  \end{frame}
+}
+
+\begin{document}
+
+% Capa
+\frame{\titlepage}
+
+% Sumario geral
+\begin{frame}
+\frametitle{Sumário}
+\tableofcontents
+\end{frame}
+
+% Secoes modularizadas
+\input{secoes/01_introducao}
+\input{secoes/02_projeto_filtro}
+\input{secoes/03_arquitetura_hps_fpga}
+\input{secoes/04_resultados}
+\input{secoes/05_referencias_demo}
+
+\end{document}

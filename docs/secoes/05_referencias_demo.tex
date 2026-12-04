@@ -1,0 +1,55 @@
+\section{Referências}
+
+\begin{frame}{Referências}
+    \footnotesize
+
+    \begin{thebibliography}{99}
+
+    \bibitem{oppenheim-sinais}
+    OPPENHEIM, Alan V.; WILLSKY, Alan S.; NAWAB, S. Hamid.
+    \textit{Sinais e sistemas}.
+    2. ed. São Paulo: Pearson Prentice Hall, 2010.
+
+    \bibitem{oppenheim-processamento}
+    OPPENHEIM, Alan V.; SCHAFER, Ronald W.; BUCK, John R.
+    \textit{Processamento em tempo discreto de sinais}.
+    2. ed. São Paulo: Pearson Prentice Hall, 2009.
+
+    \end{thebibliography}
+\end{frame}
+
+\section{Demonstração e Questionamentos}
+
+\begin{frame}[plain]
+    \vfill
+    \begin{center}
+        \begin{tikzpicture}
+            \node[
+                draw=hpsBlue,
+                fill=hpsBlue,
+                text=white,
+                rounded corners=7pt,
+                minimum width=10.2cm,
+                inner sep=12pt,
+                align=center
+            ]{
+                {\Large\bfseries Demonstração ao Vivo e Questionamentos}\\[6pt]
+                {\small Filtragem FIR na DE1-SoC · Plataforma Morphe}
+            };
+        \end{tikzpicture}
+
+        \vspace{0.55cm}
+
+        \begin{tikzpicture}[scale=0.88, transform shape, node distance=0.38cm]
+            \node[flowbox=hpsMid, minimum width=3.1cm] (d1) {\textbf{1. Seleção \texttt{SW[9:7]}}\\OFF · Ret · Hamm · Black · Hann};
+            \node[flowbox=fpgaGreen, right=of d1, minimum width=3.1cm] (d2) {\textbf{2. Filtragem FPGA}\\Pendrive USB / Morphe};
+            \node[flowbox=busOrange, right=of d2, minimum width=3.1cm] (d3) {\textbf{3. Inspeção}\\Espectro + Áudio filtrado};
+            \draw[dataarrow] (d1) -- (d2);
+            \draw[dataarrow] (d2) -- (d3);
+        \end{tikzpicture}
+
+        \vspace{0.45cm}
+        {\small\textcolor{slateText}{\textbf{Pierre Machado} \quad\textbar\quad \textbf{Pedro Fernandes} \quad\textbar\quad UEFS}}
+    \end{center}
+    \vfill
+\end{frame}

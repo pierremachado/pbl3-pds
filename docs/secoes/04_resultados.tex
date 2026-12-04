@@ -1,0 +1,214 @@
+\section{Resultados}
+
+% -------------------------------------------------------------------------
+\begin{frame}{Resposta em Frequência $|H_{\text{Q15.16}}(f)|$ ($f_c = 3{,}35\text{ kHz}$)}
+    \centering
+    \includegraphics[width=0.88\textwidth, height=5.15cm, keepaspectratio]{comparativo_janelas_H.png}
+
+    \vspace{0.18cm}
+
+    \begin{columns}[t]
+        \begin{column}{0.235\textwidth}
+            \metriccard[1.15cm]{hpsBlue}{RETANGULAR ($127$)}{\scriptsize Stop: 28,7 dB\\Rip: 0,443 dB}
+        \end{column}
+        \begin{column}{0.235\textwidth}
+            \metriccard[1.15cm]{fpgaGreen}{HAMMING ($253$)}{\scriptsize Stop: 57,6 dB\\Rip: 0,023 dB}
+        \end{column}
+        \begin{column}{0.235\textwidth}
+            \metriccard[1.15cm]{busOrange}{HANNING ($253$)}{\scriptsize Stop: 54,2 dB\\Decaim. rápido}
+        \end{column}
+        \begin{column}{0.235\textwidth}
+            \metriccard[1.15cm]{hpsMid}{BLACKMAN ($379$)}{\scriptsize Stop: \textbf{71,0 dB}\\Rip: \textbf{0,004 dB}}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\subsection{Análise Espectral: Retangular}
+
+\begin{frame}{Janela Retangular ($N = 127,\ f_c = 3{,}35\text{ kHz}$)}
+    \begin{columns}[c]
+        \begin{column}{0.68\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{retangular_3350Hz_02_espectro_comparacao.png}
+        \end{column}
+        \begin{column}{0.30\textwidth}
+            \metriccard{hpsBlue}{ORDEM \& ATRASO}{$N = 127$ taps\\63 am. (1,43 ms)}
+            \vspace{0.10cm}
+            \metriccard{warnRed}{ATENUAÇÃO ($\ge 4\text{ kHz}$)}{\textbf{40,99 dB}\\{\tiny(float64: 41,00 dB)}}
+            \vspace{0.10cm}
+            \metriccard{fpgaGreen}{VALIDAÇÃO}{FPGA$\times$Q15: \textbf{0 LSB}\\SQNR: \textbf{72,55 dB}}
+            \vspace{0.12cm}
+            \begin{alertblock}{Síntese}
+                \scriptsize Menor atraso, porém lóbulos laterais altos deixam ruído residual.
+            \end{alertblock}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\subsection{Análise Espectral: Hamming}
+
+\begin{frame}{Janela de Hamming ($N = 253,\ f_c = 3{,}35\text{ kHz}$)}
+    \begin{columns}[c]
+        \begin{column}{0.68\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{hamming_3350Hz_02_espectro_comparacao.png}
+        \end{column}
+        \begin{column}{0.30\textwidth}
+            \metriccard{hpsBlue}{ORDEM \& ATRASO}{$N = 253$ taps\\126 am. (2,86 ms)}
+            \vspace{0.10cm}
+            \metriccard{fpgaGreen}{ATENUAÇÃO ($\ge 4\text{ kHz}$)}{\textbf{72,37 dB}\\{\tiny(+31,4 dB vs Ret.)}}
+            \vspace{0.10cm}
+            \metriccard{hpsMid}{VALIDAÇÃO}{FPGA$\times$Q15: \textbf{0 LSB}\\SQNR: \textbf{69,17 dB}}
+            \vspace{0.12cm}
+            \begin{exampleblock}{Síntese}
+                \scriptsize Forte salto de rejeição com ordem intermediária e ripple de 0,023 dB.
+            \end{exampleblock}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\subsection{Análise Espectral: Hanning}
+
+\begin{frame}{Janela de Hanning ($N = 253,\ f_c = 3{,}35\text{ kHz}$)}
+    \begin{columns}[c]
+        \begin{column}{0.68\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{hanning_3350Hz_02_espectro_comparacao.png}
+        \end{column}
+        \begin{column}{0.30\textwidth}
+            \metriccard{hpsBlue}{ORDEM \& ATRASO}{$N = 253$ taps\\126 am. (2,86 ms)}
+            \vspace{0.10cm}
+            \metriccard{fpgaGreen}{ATENUAÇÃO ($\ge 4\text{ kHz}$)}{\textbf{80,63 dB}\\{\tiny(float64: 83,63 dB)}}
+            \vspace{0.10cm}
+            \metriccard{hpsMid}{VALIDAÇÃO}{FPGA$\times$Q15: \textbf{0 LSB}\\SQNR: \textbf{69,36 dB}}
+            \vspace{0.12cm}
+            \begin{exampleblock}{Síntese}
+                \scriptsize Decaimento assintótico mais rápido que Hamming; \textbf{melhor custo-benefício}.
+            \end{exampleblock}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\subsection{Análise Espectral: Blackman}
+
+\begin{frame}{Janela de Blackman ($N = 379,\ f_c = 3{,}35\text{ kHz}$)}
+    \begin{columns}[c]
+        \begin{column}{0.68\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{blackman_3350Hz_02_espectro_comparacao.png}
+        \end{column}
+        \begin{column}{0.30\textwidth}
+            \metriccard{hpsBlue}{ORDEM \& ATRASO}{$N = 379$ taps\\189 am. (4,29 ms)}
+            \vspace{0.08cm}
+            \metriccard{fpgaGreen}{ATENUAÇÃO ($\ge 4\text{ kHz}$)}{\textbf{81,73 dB}\\{\tiny(maior obtida)}}
+            \vspace{0.08cm}
+            \metriccard{hpsMid}{VALIDAÇÃO}{FPGA$\times$Q15: \textbf{0 LSB}\\SQNR: \textbf{68,20 dB}}
+            \vspace{0.10cm}
+            \begin{block}{Nota ($f_c$ e Q15.16)}
+                \scriptsize Piso Q15.16 limita em $\sim 82\text{ dB}$. Em $f_c=3{,}725\text{ kHz}$ caiu para 68,95 dB.
+            \end{block}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\subsection{Comparativo Consolidado e Validação}
+
+\begin{frame}{Comparativo Consolidado ($f_c = 3{,}35\text{ kHz}$)}
+    \centering
+    \includegraphics[width=0.90\textwidth, height=3.85cm, keepaspectratio]{comparativo_janelas_espectro.png}
+
+    \vspace{0.15cm}
+
+    \scriptsize
+    \renewcommand{\arraystretch}{1.18}
+    \setlength{\tabcolsep}{3.0pt}
+    \begin{tabular}{>{\bfseries}l c c c c c c c}
+        \toprule
+        \rowcolor{hpsBlue}
+        \textcolor{white}{Janela} &
+        \textcolor{white}{\textbf{$N$}} &
+        \textcolor{white}{\textbf{Atraso}} &
+        \textcolor{white}{\textbf{FPGA$\times$Q15}} &
+        \textcolor{white}{\textbf{RMSE (\texttt{f64})}} &
+        \textcolor{white}{\textbf{SQNR}} &
+        \textcolor{white}{\textbf{Stop $|H|$}} &
+        \textcolor{white}{\textbf{Aten. Ruído}} \\
+        \midrule
+        Retangular & 127 & 1,43 ms & \textbf{0 LSB} & $2{,}28\times 10^{-5}$ & 72,55 dB & 28,73 dB & 40,99 dB \\
+        \rowcolor{hpsLight}
+        Hamming    & 253 & 2,86 ms & \textbf{0 LSB} & $3{,}32\times 10^{-5}$ & 69,17 dB & 57,65 dB & 72,37 dB \\
+        Hanning    & 253 & 2,86 ms & \textbf{0 LSB} & $3{,}25\times 10^{-5}$ & 69,36 dB & 54,17 dB & 80,63 dB \\
+        \rowcolor{fpgaLight}
+        Blackman   & 379 & 4,29 ms & \textbf{0 LSB} & $3{,}72\times 10^{-5}$ & 68,20 dB & \textbf{71,04 dB} & \textbf{81,73 dB} \\
+        \bottomrule
+    \end{tabular}
+    \\[2pt]
+    {\tiny\textcolor{slateText}{Validação completa nas 352.800 amostras de \texttt{SinalRuidoso.wav} ($F_s = 44{,}1\text{ kHz}$, atenuação medida em $f \ge 4\text{ kHz}$).}}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}{Domínio do Tempo e Validação Numérica (Q15.16)}
+    \begin{columns}[c]
+        \begin{column}{0.49\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{blackman_3350Hz_01_tempo_erro.png}\\[-2pt]
+            {\tiny\textcolor{slateText}{Remoção do ruído no tempo e erro FPGA $-$ \texttt{float64}.}}
+        \end{column}
+        \begin{column}{0.49\textwidth}
+            \centering
+            \includegraphics[width=\textwidth]{blackman_3350Hz_04_quantizacao.png}\\[-2pt]
+            {\tiny\textcolor{slateText}{Erro centrado em zero e $h[k]$ dentro de $\pm 0{,}5\text{ LSB}$.}}
+        \end{column}
+    \end{columns}
+
+    \vspace{0.22cm}
+
+    \begin{columns}[t]
+        \begin{column}{0.235\textwidth}
+            \metriccard[1.18cm]{fpgaGreen}{BIT-A-BIT}{100\% exato\\352.800/352.800}
+        \end{column}
+        \begin{column}{0.235\textwidth}
+            \metriccard[1.18cm]{hpsBlue}{ERRO EM $h[k]$}{$\le 7{,}63\times 10^{-6}$\\($\le 0{,}5\text{ LSB}$)}
+        \end{column}
+        \begin{column}{0.235\textwidth}
+            \metriccard[1.18cm]{busOrange}{OVERFLOW}{0 saturações\\Acc: 41/79 bits}
+        \end{column}
+        \begin{column}{0.235\textwidth}
+            \metriccard[1.18cm]{hpsMid}{VALIDAÇÃO}{Morphe (Py)\\+ GNU Octave}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}{Síntese dos Resultados}
+    \begin{block}{Desempenho das Janelas ($f_c = 3{,}35\text{ kHz}$ · 352.800 amostras)}
+        \scriptsize
+        \begin{itemize}
+            \item \textbf{Retangular ($N=127$):} menor atraso ($1{,}43\text{ ms}$), mas atenuação limitada a \textbf{40,99 dB}.
+            \item \textbf{Hamming ($N=253$)} vs \textbf{Hanning ($N=253$):} salto para \textbf{72,37 dB} e \textbf{80,63 dB}; Hanning oferece o \textbf{melhor custo-benefício}.
+            \item \textbf{Blackman ($N=379$):} maior rejeição (\textbf{81,73 dB}), melhor stopband (\textbf{71,04 dB}) e menor ripple (\textbf{0,004 dB}).
+        \end{itemize}
+    \end{block}
+
+    \vspace{0.08cm}
+
+    \begin{exampleblock}{Validação em Hardware na DE1-SoC (Ponto Fixo Q15.16)}
+        \scriptsize
+        \begin{itemize}
+            \item \textbf{Exatidão bit-a-bit:} \textbf{0 LSB} vs modelo Q15.16 e SQNR entre \textbf{68,2 e 72,6 dB} frente a \texttt{float64}.
+            \item \textbf{Estabilidade:} zero saturações, 38 bits de folga no acumulador e síntese a 50 MHz (slack $+6{,}67\text{ ns}$).
+        \end{itemize}
+    \end{exampleblock}
+
+    \vspace{0.08cm}
+
+    \begin{alertblock}{Limitação Física: Piso de Quantização Q15.16}
+        \scriptsize
+        Acima de $\sim 80\text{ dB}$, os 16 bits fracionários definem o piso espectral na FPGA — aproximando Hanning (80,6 dB) e Blackman (81,7 dB) em hardware.
+    \end{alertblock}
+\end{frame}

@@ -1,0 +1,351 @@
+\subsection{Arquitetura HPS-FPGA}
+
+% -------------------------------------------------------------------------
+\begin{frame}{Arquitetura de Integração HPS–FPGA (DE1-SoC)}
+    \centering
+    \begin{tikzpicture}[scale=0.68, transform shape]
+        % --- BLOCO HPS ---
+        \node[draw=hpsBlue, fill=hpsLight, rounded corners=6pt, line width=1pt,
+              minimum width=4.45cm, minimum height=6.45cm] (hpsbox) at (-0.15,0) {};
+        \node[titlepill=hpsBlue] at (-0.15, 2.95) {HPS — ARM Cortex-A9 (Linux)};
+
+        \node[flowbox=hpsMid, text width=3.75cm] (io) at (-0.15, 1.85) {
+            \textbf{Entrada / Saída}\\
+            Pendrive USB (\texttt{.wav})\\
+            ou TCP (\texttt{morphe\_server})
+        };
+        \node[flowbox=hpsBlue, text width=3.75cm] (sw) at (-0.15, 0.0) {
+            \textbf{Software (\texttt{fir\_wav.c})}\\
+            Leitura WAV · Coef. $h[k]$\\
+            Quantização Q15.16\\
+            \textit{Overlap-Save} (1024 am.)
+        };
+        \node[flowbox=busOrange, text width=3.75cm] (mmap) at (-0.15, -2.05) {
+            \textbf{Driver \texttt{/dev/mem} (\texttt{mmap})}\\
+            H2F · LW H2F · GPO
+        };
+
+        \draw[dataarrow] (io) -- (sw);
+        \draw[dataarrow] (sw) -- (mmap);
+
+        % --- PONTES AXI ---
+        \node[flowbox=fpgaGreen, text width=2.55cm] (h2f) at (4.0, 1.75) {
+            \textbf{H2F AXI Bridge}\\
+            \texttt{0xC0000000}\\
+            {\tiny Dados (32 bits)}
+        };
+        \node[flowbox=busOrange, text width=2.55cm] (lw) at (4.0, -0.15) {
+            \textbf{LW H2F Bridge}\\
+            \texttt{0xFF200000}\\
+            {\tiny Controle PIO}
+        };
+        \node[flowbox=warnRed, text width=2.55cm] (gpo) at (4.0, -2.05) {
+            \textbf{FPGAMGR GPO}\\
+            \texttt{0xFF706010}\\
+            {\tiny Status LEDs}
+        };
+
+        % Linhas de barramento bidirecionais limpas (sem setas sobrepostas)
+        \draw[busline=fpgaGreen!85!black] (hpsbox.east |- h2f) -- (h2f.west);
+        \draw[busline=busOrange!90!black] (hpsbox.east |- lw) -- (lw.west);
+        \draw[dataarrow, draw=warnRed!85!black] (hpsbox.east |- gpo) -- (gpo.west);
+
+        % --- BLOCO FPGA ---
+        \node[draw=fpgaGreen, fill=fpgaLight!60, rounded corners=6pt, line width=1pt,
+              minimum width=8.25cm, minimum height=6.45cm] (fpgabox) at (10.1, 0) {};
+        \node[titlepill=fpgaGreen] at (10.1, 2.95) {FPGA — Cyclone V (\texttt{ghrd\_top.v})};
+
+        % BRAMs
+        \node[membox, text width=3.15cm] (bram) at (7.85, 1.75) {
+            \textbf{3 BRAMs On-Chip}\\
+            \texttt{fir\_x} · \texttt{fir\_h} · \texttt{fir\_y}\\
+            {\tiny 1024 $\times$ 32 bits (4 KiB)}
+        };
+
+        % PIOs
+        \node[piobox, text width=3.15cm] (pio) at (7.85, -0.15) {
+            \textbf{Registradores PIO}\\
+            \texttt{fir\_start} · \texttt{fir\_done}\\
+            \texttt{fir\_n\_taps} · \texttt{fir\_sw}
+        };
+
+        % Nucleo FIR
+        \node[flowbox=hpsBlue, fill=white, text width=2.95cm, minimum height=2.55cm] (core) at (12.25, 0.80) {
+            \textbf{Núcleo \texttt{FIR.v}}\\[3pt]
+            FSM + Controladores\\
+            Mult $32\times 32 \to 64\text{b}$\\
+            Acumulador \textbf{80 bits}\\
+            Saturação Q15.16
+        };
+
+        % Perifericos fisicos
+        \node[flowbox=warnRed, text width=7.35cm] (periph) at (10.1, -2.05) {
+            \textbf{Interface Física DE1-SoC:} \quad
+            \texttt{SW[9:7]} (modo/janela) \;\textbar\;
+            \texttt{HEX5..0} (\texttt{OFF} / \texttt{On r/H/b/h}) \;\textbar\;
+            \texttt{LEDR[9:6]} (status)
+        };
+
+        % Conexoes dentro da FPGA
+        \draw[busline=fpgaGreen!85!black] (h2f.east) -- (bram.west);
+        \draw[busline=busOrange!90!black] (lw.east) -- (pio.west);
+        \draw[dataarrow, draw=warnRed!85!black] (gpo.east) -- (periph.west);
+
+        \draw[busline=fpgaGreen!85!black] (bram.east) -- (core.west |- bram);
+        \draw[busline=busOrange!90!black] (pio.east) -- (core.west |- pio);
+        \draw[ctrlarrow] (periph.north -| pio) -- node[right, font=\tiny\bfseries]{SW} (pio.south);
+    \end{tikzpicture}
+
+    \vspace{0.22cm}
+
+    \begin{block}{Protocolo de Sincronização (Handshake em 4 Fases)}
+        \scriptsize
+        \textbf{1.} HPS grava bloco em \texttt{fir\_x} e sobe \texttt{fir\_start=1} $\;\to\;$
+        \textbf{2.} FPGA processa e sobe \texttt{fir\_done=1} $\;\to\;$
+        \textbf{3.} HPS lê saída em \texttt{fir\_y} e baixa \texttt{fir\_start=0} $\;\to\;$
+        \textbf{4.} FPGA baixa \texttt{fir\_done=0}.
+    \end{block}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}{Núcleo \texttt{FIR.v}: Datapath em Ponto Fixo Q15.16}
+    \centering
+    \begin{tikzpicture}[scale=0.73, transform shape, node distance=0.48cm]
+        \node[membox, minimum width=2.45cm, minimum height=1.05cm] (rx) {
+            \textbf{BRAM \texttt{fir\_x}}\\
+            $x[n-k]$ (32 bits)
+        };
+        \node[membox, below=0.35cm of rx, minimum width=2.45cm, minimum height=1.05cm] (rh) {
+            \textbf{BRAM \texttt{fir\_h}}\\
+            $h[k]$ (32 bits)
+        };
+
+        \node[flowbox=hpsBlue, right=0.72cm of $(rx.east)!0.5!(rh.east)$,
+              minimum width=2.45cm, minimum height=1.55cm] (mul) {
+            \textbf{Multiplicador}\\[2pt]
+            $32 \times 32 \to 64\text{ bits}$\\
+            {\tiny Q30.32 com sinal}
+        };
+
+        \node[flowbox=fpgaGreen, right=0.62cm of mul,
+              minimum width=2.95cm, minimum height=1.55cm] (acc) {
+            \textbf{Acumulador 80 bits}\\[2pt]
+            $\text{acc} \leftarrow \text{acc} + \text{prod}$\\
+            {\tiny Extensão de sinal (80b)}
+        };
+
+        \node[flowbox=busOrange, right=0.62cm of acc,
+              minimum width=2.65cm, minimum height=1.55cm] (sat) {
+            \textbf{Escala \& Saturação}\\[2pt]
+            \texttt{acc >{}>{}> 16}\\
+            \texttt{saturate\_q1516}
+        };
+
+        \node[membox, right=0.62cm of sat,
+              minimum width=2.2cm, minimum height=1.55cm] (wy) {
+            \textbf{BRAM \texttt{fir\_y}}\\[2pt]
+            $y[n]$ (32 bits)\\
+            {\tiny Q15.16}
+        };
+
+        \draw[dataarrow] (rx.east) -- ++(0.30,0) |- (mul.162);
+        \draw[dataarrow] (rh.east) -- ++(0.30,0) |- (mul.198);
+        \draw[dataarrow] (mul) -- (acc);
+        \draw[dataarrow] (acc) -- (sat);
+        \draw[dataarrow] (sat) -- (wy);
+        \draw[ctrlarrow] (acc.north) -- ++(0,0.34) -| ([xshift=-0.55cm]acc.north)
+            node[pos=0.25, above, font=\tiny\bfseries, text=busOrange]{$k = 0 \dots N-1$};
+    \end{tikzpicture}
+
+    \vspace{0.35cm}
+
+    \begin{block}{Decisões de Projeto Aritmético}
+        \footnotesize
+        \begin{itemize}
+            \item \textbf{Formato Q15.16 (32 bits com sinal):} faixa $[-32768;\; 32767{,}999985]$ e resolução $1\text{ LSB} = 2^{-16} \approx 1{,}53\times 10^{-5}$.
+            \item \textbf{Acumulador de 80 bits:} evita \textit{overflow} interno para até 512 taps (pior caso usa \textbf{41/79 bits} $\Rightarrow$ 38 bits de folga).
+            \item \textbf{Saturação na saída:} reescalonamento \texttt{>{}>{}> 16} seguido de saturação impede \textit{wrap-around} em picos de amplitude.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}{Núcleo \texttt{FIR.v}: Máquina de Estados (FSM)}
+    \centering
+    \begin{tikzpicture}[scale=0.82, transform shape]
+        % Linha superior: calculo MAC
+        \node[fsmnode, minimum width=1.45cm, minimum height=22pt] (idle) at (0.0,  2.15) {IDLE};
+        \node[fsmnode, minimum width=2.05cm, minimum height=22pt] (tc)   at (3.05, 2.15) {TAP\_CHECK};
+        \node[fsmnode, minimum width=1.55cm, minimum height=22pt] (rd)   at (6.35, 2.15) {READ};
+        \node[fsmnode, minimum width=2.15cm, minimum height=22pt] (wrd)  at (9.25, 2.15) {WAIT\_READ};
+        \node[fsmnode, minimum width=1.50cm, minimum height=22pt] (mac)  at (12.15, 2.15) {MAC};
+
+        % Linha inferior: escrita, encerramento e proximo tap
+        \node[fsmnode, minimum width=1.45cm, minimum height=22pt] (dn)   at (0.0,  0.0) {DONE};
+        \node[fsmnode, minimum width=2.15cm, minimum height=22pt] (wwr)  at (3.05, 0.0) {WAIT\_WRITE};
+        \node[fsmnode, minimum width=1.65cm, minimum height=22pt] (wr)   at (6.35, 0.0) {WRITE};
+        \node[fsmnode, minimum width=1.50cm, minimum height=22pt] (nxt)  at (12.15, 0.0) {NEXT};
+
+        % Transicoes principais
+        \draw[dataarrow] (idle) -- node[above, font=\tiny\bfseries]{\texttt{start=1}} (tc);
+        \draw[dataarrow] (tc) -- node[above, font=\tiny\bfseries]{$k<N,\; n\ge k$} (rd);
+        \draw[dataarrow] (rd) -- (wrd);
+        \draw[dataarrow] (wrd) -- node[above, font=\tiny]{\texttt{x\&h\_done}} (mac);
+        \draw[dataarrow] (mac) -- (nxt);
+
+        % Retorno NEXT -> TAP_CHECK (laco dos taps)
+        \draw[ctrlarrow] (nxt.west) -- (8.85, 0.0) -- (8.85, 1.12)
+            node[pos=0.5, right, font=\tiny\bfseries, text=busOrange]{$k{++}$}
+            -| ([xshift=0.48cm]tc.south);
+
+        % Zero-padding (n < k)
+        \draw[ctrlarrow, dashed] ([xshift=0.80cm]tc.south) -- ++(0,-0.45) -|
+            node[pos=0.24, above, font=\tiny, text=busOrange]{$n<k$ (\textit{zero-padding})}
+            ([xshift=-0.25cm]nxt.north);
+
+        % Escrita quando k == N (sai pela direita do retorno de WAIT_WRITE -> sem cruzamento)
+        \draw[dataarrow] ([xshift=0.10cm]tc.south) -- ++(0,-1.08) -|
+            node[pos=0.25, below, font=\tiny\bfseries, text=hpsBlue]{$k == N$}
+            (wr.north);
+        \draw[dataarrow] (wr) -- (wwr);
+
+        % Proxima amostra (n < 1023) ou DONE (n == 1023)
+        \draw[dataarrow] ([xshift=-0.45cm]wwr.north) -- node[left, font=\tiny\bfseries]{$n<1023$} ([xshift=-0.45cm]tc.south);
+        \draw[dataarrow] (wwr.west) -- node[above, font=\tiny\bfseries]{$n=1023$} (dn.east);
+        \draw[ctrlarrow] (dn.north) -- node[left, font=\tiny\bfseries]{\texttt{start=0}} (idle.south);
+    \end{tikzpicture}
+
+    \vspace{0.28cm}
+
+    \begin{block}{Operação por Bloco na FPGA (1024 amostras)}
+        \footnotesize
+        \begin{itemize}
+            \item \textbf{Leitura paralela:} controladores \texttt{u\_read\_x} e \texttt{u\_read\_h} buscam $x[n-k]$ e $h[k]$ simultaneamente.
+            \item \textbf{Condição de borda:} quando $n < k$, o estado pula direto para \texttt{NEXT} (\textit{zero-padding} automático).
+            \item \textbf{Tamanho dinâmico:} o laço usa \texttt{fir\_n\_taps} (127, 253 ou 379) configurado em tempo de execução pelo HPS.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}{Sinais Longos: \textit{Overlap-Save} no HPS}
+    \centering
+    \begin{tikzpicture}[scale=0.76, transform shape]
+        % Sinal continuo de entrada
+        \node[anchor=west, font=\scriptsize\bfseries, text=hpsBlue] at (0, 2.85)
+            {Áudio de entrada \texttt{x\_q15[]} (352.800 amostras · 8,0 s):};
+        \draw[fill=hpsLight, draw=hpsBlue, thick, rounded corners=2pt] (0, 2.15) rectangle (13.2, 2.65);
+        \draw[fill=busLight, draw=busOrange, thick] (0, 2.15) rectangle (2.1, 2.65)
+            node[midway, font=\tiny\bfseries]{zeros ($N-1$)};
+        \draw[fill=fpgaLight, draw=fpgaGreen, thick] (2.1, 2.15) rectangle (6.7, 2.65)
+            node[midway, font=\tiny\bfseries]{Bloco 0: \texttt{step} amostras};
+        \draw[fill=hpsMid!18, draw=hpsBlue, thick] (6.7, 2.15) rectangle (11.3, 2.65)
+            node[midway, font=\tiny\bfseries]{Bloco 1: \texttt{step} amostras};
+        \node[font=\tiny\bfseries, text=slateText] at (12.25, 2.40) {$\cdots$};
+
+        % Bloco enviado a FPGA
+        \node[anchor=west, font=\scriptsize\bfseries, text=fpgaGreen!85!black] at (0, 1.55)
+            {Bloco enviado à BRAM \texttt{fir\_x} (1024 amostras):};
+        \draw[fill=busLight, draw=busOrange, thick] (2.1, 0.88) rectangle (4.5, 1.38)
+            node[midway, font=\tiny\bfseries]{Sobreposição ($N-1$)};
+        \draw[fill=fpgaLight, draw=fpgaGreen, thick] (4.5, 0.88) rectangle (11.3, 1.38)
+            node[midway, font=\tiny\bfseries]{Amostras novas: $\texttt{step} = 1024 - (N-1)$};
+
+        % Saida da FPGA (descarta inicio, aproveita restante)
+        \draw[fill=warnRed!15, draw=warnRed, dashed, thick] (2.1, 0.05) rectangle (4.5, 0.55)
+            node[midway, font=\tiny\bfseries, text=warnRed]{Descartado};
+        \draw[fill=fpgaGreen!22, draw=fpgaGreen, thick] (4.5, 0.05) rectangle (11.3, 0.55)
+            node[midway, font=\tiny\bfseries, text=fpgaGreen!80!black]{Válido: \texttt{fir\_y[overlap .. 1023]} $\to$ \texttt{y\_out[]}};
+
+        \draw[dataarrow, draw=fpgaGreen!85!black] (7.9, 0.88) -- node[right, font=\tiny\bfseries]{FPGA (\texttt{FIR.v})} (7.9, 0.55);
+    \end{tikzpicture}
+
+    \vspace{0.18cm}
+
+    \begin{block}{Implementação Compartilhada (\texttt{fir\_wav.c} e \texttt{morphe\_server.c})}
+        \scriptsize
+        Os $N-1$ primeiros pontos de cada bloco sofrem transiente de borda e são descartados; concatenando apenas os \texttt{step} pontos finais obtém-se a \textbf{convolução linear exata} nos 8,0 s:
+        \vspace{0.10cm}
+        \begin{center}
+            \renewcommand{\arraystretch}{1.12}
+            \setlength{\tabcolsep}{5pt}
+            \begin{tabular}{l c c c}
+                \toprule
+                \textbf{Janela} & \textbf{Sobreposição ($N-1$)} & \textbf{Passo (\texttt{step})} & \textbf{Blocos (8,0 s)} \\
+                \midrule
+                Retangular ($N=127$) & 126 am. & 898 am. & \textbf{393 blocos} \\
+                Hamming / Hanning ($N=253$) & 252 am. & 772 am. & \textbf{457 blocos} \\
+                Blackman ($N=379$) & 378 am. & 646 am. & \textbf{547 blocos} \\
+                \bottomrule
+            \end{tabular}
+        \end{center}
+    \end{block}
+\end{frame}
+
+% -------------------------------------------------------------------------
+\begin{frame}{Controles na DE1-SoC e Síntese em Hardware}
+    \begin{block}{Interface Física na Placa DE1-SoC (\texttt{SW[9:7]}, \texttt{HEX5..0} e \texttt{LEDR[9:6]})}
+        \begin{columns}[c]
+            \begin{column}{0.58\textwidth}
+                \centering
+                \scriptsize
+                \renewcommand{\arraystretch}{1.18}
+                \begin{tabular}{c l c}
+                    \toprule
+                    \textbf{\texttt{SW[9:7]}} & \textbf{Modo / Janela ($N$)} & \textbf{\texttt{HEX5..0}} \\
+                    \midrule
+                    \texttt{0xx} & Filtro \textbf{OFF} (bypass) & \texttt{O F F} \\
+                    \texttt{100} & \textbf{ON} — Retangular (127) & \texttt{O n \; r} \\
+                    \texttt{101} & \textbf{ON} — Hamming (253) & \texttt{O n \; H} \\
+                    \texttt{110} & \textbf{ON} — Blackman (379) & \texttt{O n \; b} \\
+                    \texttt{111} & \textbf{ON} — Hanning (253) & \texttt{O n \; h} \\
+                    \bottomrule
+                \end{tabular}
+            \end{column}
+            \begin{column}{0.39\textwidth}
+                \scriptsize
+                \textbf{LEDs de Status (\texttt{LEDR[9:6]}):}
+                \begin{itemize}
+                    \item \texttt{LEDR[9]}: \textbf{Lendo} (\texttt{.wav} / TCP)
+                    \item \texttt{LEDR[8]}: \textbf{Processando} (FPGA)
+                    \item \texttt{LEDR[7]}: \textbf{Gravando} (saída)
+                    \item \texttt{LEDR[6]}: \textbf{Erro} (arquivo / timeout)
+                \end{itemize}
+            \end{column}
+        \end{columns}
+    \end{block}
+
+    \vspace{0.10cm}
+
+    \begin{exampleblock}{Síntese Quartus Prime 20.1 — Cyclone V (\texttt{5CSEMA5F31C6})}
+        \begin{columns}[c]
+            \begin{column}{0.54\textwidth}
+                \centering
+                \begin{tikzpicture}[scale=0.80, transform shape]
+                    % ALMs 28%
+                    \node[anchor=west, font=\scriptsize\bfseries] at (0, 1.95) {ALMs: 9.047 / 32.070 (28\%)};
+                    \fill[borderGray!45, rounded corners=2pt] (0, 1.56) rectangle (6.0, 1.80);
+                    \fill[hpsMid, rounded corners=2pt] (0, 1.56) rectangle (1.68, 1.80);
+
+                    % BRAM 49%
+                    \node[anchor=west, font=\scriptsize\bfseries] at (0, 1.15) {BRAM: 1,98 / 4,07 Mbits (49\%)};
+                    \fill[borderGray!45, rounded corners=2pt] (0, 0.76) rectangle (6.0, 1.00);
+                    \fill[fpgaGreen, rounded corners=2pt] (0, 0.76) rectangle (2.94, 1.00);
+
+                    % DSP 14%
+                    \node[anchor=west, font=\scriptsize\bfseries] at (0, 0.35) {DSP Blocks: 12 / 87 (14\%)};
+                    \fill[borderGray!45, rounded corners=2pt] (0, -0.04) rectangle (6.0, 0.20);
+                    \fill[busOrange, rounded corners=2pt] (0, -0.04) rectangle (0.84, 0.20);
+                \end{tikzpicture}
+            \end{column}
+            \begin{column}{0.43\textwidth}
+                \scriptsize
+                \begin{itemize}
+                    \item \textbf{Timing (50 MHz):} \texttt{TNS = 0,000} (sem violações).
+                    \item \textbf{Setup Slack:} \textbf{+6,668 ns} (folga confortável).
+                    \item \textbf{Integração:} coexiste com FFT e ADC no mesmo bitstream Morphe.
+                \end{itemize}
+            \end{column}
+        \end{columns}
+    \end{exampleblock}
+\end{frame}

@@ -1,0 +1,212 @@
+\section{Introdução}
+
+\subsection{Contexto}
+
+\begin{frame}{Contexto e Motivação}
+
+\begin{columns}[c]
+
+    % Coluna do texto
+    \begin{column}{0.55\textwidth}
+        \begin{itemize}
+            \item Sinais digitais frequentemente apresentam ruídos e interferências que podem comprometer a qualidade da informação.
+
+            \vspace{0.3cm}
+
+            \item A filtragem digital permite modificar o conteúdo espectral de um sinal, atenuando componentes indesejadas e preservando as frequências de interesse.
+
+            \vspace{0.3cm}
+
+            \item Suas aplicações incluem processamento de áudio, telecomunicações e sistemas embarcados.
+        \end{itemize}
+    \end{column}
+
+    % Coluna da imagem
+    \begin{column}{0.40\textwidth}
+        \begin{figure}
+            \centering
+            \includegraphics[width=\textwidth]{Imagens/1.jpeg}
+            \caption{DE1-SOC. Fonte: Altera}
+        \end{figure}
+    \end{column}
+
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Filtragem Digital}
+
+    A filtragem digital consiste em processar uma sequência discreta de amostras para obter um sinal de saída com características espectrais desejadas.
+
+    \vspace{0.4cm}
+
+    De maneira geral, um sistema de filtragem pode ser representado por:
+
+    \[
+        x[n] \longrightarrow
+        \boxed{\text{Filtro Digital}}
+        \longrightarrow y[n]
+    \]
+
+    \begin{itemize}
+        \item $x[n]$: sinal de entrada;
+        \item $y[n]$: sinal filtrado;
+        \item O comportamento do filtro é determinado por sua resposta ao impulso e, consequentemente, por sua resposta em frequência.
+    \end{itemize}
+
+\end{frame}
+
+\subsection{Filtro FIR}
+
+\begin{frame}{Filtro FIR}
+
+    \begin{columns}[c]
+    
+        \begin{column}{0.55\textwidth}
+                \begin{itemize}
+                    \item FIR (\textit{Finite Impulse Response}) é uma classe de filtros digitais cuja resposta ao impulso possui duração finita.
+        
+                    \vspace{0.3cm}
+        
+                    \item Sua implementação é baseada em uma combinação linear de amostras atuais e anteriores do sinal de entrada.
+        
+                    \vspace{0.3cm}
+        
+                    \item Apresenta estabilidade garantida quando seus coeficientes são finitos e permite obter fase linear, mediante condições apropriadas sobre os coeficientes.
+                \end{itemize}
+        \end{column}
+    
+        \begin{column}{0.40\textwidth}
+            \begin{figure}
+                \centering
+                \includegraphics[width=\textwidth]{Imagens/2.png}
+                \caption{Filtro FIR. Fonte: Wikipédia}
+            \end{figure}
+        \end{column}
+    
+    \end{columns}
+
+\end{frame}
+
+\begin{frame}{Filtro FIR}
+
+    \begin{block}{Formulação Matemática}
+        A saída de um filtro FIR de ordem $M$ é determinada pela convolução entre o sinal de entrada e sua resposta ao impulso:
+
+        \[
+            y[n] = \sum_{k=0}^{M} h[k]x[n-k]
+        \]
+    
+        \vspace{0.3cm}
+    
+        \begin{itemize}
+            \item $x[n]$: sinal de entrada;
+            \item $y[n]$: sinal de saída;
+            \item $h[k]$: coeficientes do filtro;
+            \item $M$: ordem do filtro.
+        \end{itemize}
+    \end{block}
+
+\end{frame}
+
+\subsection{Janelamento}
+
+\begin{frame}{Método do Janelamento}
+
+    O projeto de filtros FIR pode partir de uma resposta ao impulso ideal, geralmente de duração infinita. Entretanto, sua implementação exige uma quantidade finita de coeficientes.
+
+    \vspace{0.3cm}
+
+    \begin{block}{Método do Janelamento}
+        Consiste em multiplicar a resposta ao impulso ideal por uma função janela, limitando sua duração e tornando possível sua implementação computacional.
+    \end{block}
+
+    \vspace{0.3cm}
+
+    Matematicamente, a resposta ao impulso do filtro projetado é dada por:
+
+    \[
+        h[n] = h_d[n] \cdot w[n]
+    \]
+
+    \begin{itemize}
+        \item $h_d[n]$: resposta ao impulso ideal;
+        \item $w[n]$: função janela;
+        \item $h[n]$: resposta ao impulso resultante.
+    \end{itemize}
+
+\end{frame}
+
+\begin{frame}{Funções Janela}
+
+    Diferentes funções janela produzem diferentes características na resposta em frequência do filtro.
+
+    \vspace{0.3cm}
+
+    \begin{block}{Critérios de comparação}
+        \begin{itemize}
+            \item Largura do lóbulo principal: influencia a largura da banda de transição.
+            \item Atenuação dos lóbulos laterais: influencia a rejeição de componentes indesejadas.
+        \end{itemize}
+    \end{block}
+
+    \vspace{0.3cm}
+
+    \begin{block}{Janelas utilizadas}
+        \begin{itemize}
+            \item Retangular;
+            \item Hamming;
+            \item Hann (Hanning);
+            \item Blackman.
+        \end{itemize}
+    \end{block}
+
+\end{frame}
+
+\begin{frame}{Descrição Matemática das Janelas}
+
+    \scriptsize
+
+    \setlength{\abovedisplayskip}{2pt}
+    \setlength{\belowdisplayskip}{2pt}
+    \setlength{\abovedisplayshortskip}{2pt}
+    \setlength{\belowdisplayshortskip}{2pt}
+
+    \begin{block}{Janela Retangular}
+        \[
+        w[n] =
+        \begin{cases}
+            1, & 0 \leq n \leq N-1\\
+            0, & \text{caso contrário}
+        \end{cases}
+        \]
+    \end{block}
+
+    \vspace{-0.3cm}
+
+    \begin{block}{Janela de Hamming}
+        \[
+        w[n] = 0.54 - 0.46\cos\left(\frac{2\pi n}{N-1}\right)
+        \]
+    \end{block}
+
+    \vspace{-0.3cm}
+
+    \begin{block}{Janela de Hann}
+        \[
+        w[n] = 0.5 - 0.5\cos\left(\frac{2\pi n}{N-1}\right)
+        \]
+    \end{block}
+
+    \vspace{-0.3cm}
+
+    \begin{block}{Janela de Blackman}
+        \[
+        \begin{aligned}
+        w[n] ={}& 0.42 - 0.5\cos\left(\frac{2\pi n}{N-1}\right)\\
+                &+ 0.08\cos\left(\frac{4\pi n}{N-1}\right)
+        \end{aligned}
+        \]
+    \end{block}
+
+\end{frame}
