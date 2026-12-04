@@ -8,7 +8,6 @@ Refatorado para consumir `morphe_theme`.
 """
 from __future__ import annotations
 
-import datetime as _dt
 import os
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -23,6 +22,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
 import dsp_core as dsp
 import morphe_theme as theme
+import mrph_fft_analyzer as fft_an
 from popout_helper import open_or_focus, refresh_all
 from plot_toolbar import PlotToolbar
 
@@ -66,27 +66,10 @@ def _draw_discrete(ax, n, y, color, *, markersize_stem: int = 3, label=None):
     sl.set_color(color)
 
 
-def _confere_bundle_fft(bundle: dict) -> None:
-    """Recusa, com uma mensagem que diz o porquê, o que não é bundle de FFT."""
-    title = bundle.get("title", "").lower()
-    names = {s["name"] for s in bundle["sections"]}
-    if names >= {"x", "X"}:
-        return
-    if "fft" in title and names >= {"x", "y_raw", "y"}:
-        raise ValueError(
-            "Este é um dump de depuração do servidor (seções x, y_raw, y). "
-            "Para comparar, salve o bundle pela janela da FFT: ele traz as "
-            "seções x e X.")
-    raise ValueError(
-        f"Este bundle não é de FFT. title={bundle.get('title')!r}, "
-        f"sections={sorted(names)}. Esperado: as seções x e X, como a "
-        "janela da FFT salva.")
-
-
 class ComparatorWindow(tk.Toplevel):
     def __init__(self, master):
         super().__init__(master)
-        self.title("Morphe — Comparador (.mrph FPGA × NumPy)")
+        self.title("Morphe — Comparador FFT (.mrph FPGA × NumPy)")
         self.geometry("1180x820")
         self.configure(bg=theme.COLORS["bg"])
 
@@ -95,6 +78,7 @@ class ComparatorWindow(tk.Toplevel):
         # Estado interno
         self.path: Optional[str] = None
         self.bundle: Optional[dict] = None
+        self.resultado: Optional[dict] = None
         self.metrics: Optional[dict] = None
         self.var_fft_mode = tk.StringVar(value="magnitude")
         self._popouts: dict = {}
@@ -306,7 +290,7 @@ class ComparatorWindow(tk.Toplevel):
     def _load_path(self, path: str):
         try:
             bundle = dsp.parse_mrph_bundle(path)
-            _confere_bundle_fft(bundle)
+            fft_an.validar_bundle_fft(bundle)
         except Exception as e:
             messagebox.showerror("Erro ao abrir bundle", str(e))
             return
@@ -343,40 +327,16 @@ class ComparatorWindow(tk.Toplevel):
         self._redraw_plots()
 
     def _compute_fft(self):
-        b = self.bundle
-        x = dsp.section_by_name(b, "x")["data"]
-        X_fpga = dsp.section_by_name(b, "X")["data"]
-        # N sai do X[k] salvo, nao de uma constante: desde 23/09/2026 um sinal
-        # maior que 1024 vira uma FFT de N = multiplo de 1024 acima (quatro
-        # passos, blocos.fft_longa), e a referencia tem de ter o mesmo N. Com
-        # 1024 fixo, o x era cortado nas primeiras 1024 amostras e a
-        # comparacao parava em "shapes diferentes".
-        X_python = dsp.recompute_fft_numpy(x, n_fft=len(X_fpga))
-
-        mode = self.var_fft_mode.get()
-        if mode == "magnitude":
-            a = np.abs(X_fpga)
-            b_ref = np.abs(X_python)
-            self._cmp_label = "|X[k]|"
-        elif mode == "real":
-            a = X_fpga.real
-            b_ref = X_python.real
-            self._cmp_label = "Re{X[k]}"
-        elif mode == "imag":
-            a = X_fpga.imag
-            b_ref = X_python.imag
-            self._cmp_label = "Im{X[k]}"
-        else:
-            raise ValueError(f"modo FFT inválido: {mode!r}")
-
-        self.metrics = dsp.compute_error_metrics(a, b_ref)
-
-        self._x_input  = x
-        self._n_input  = dsp.section_by_name(b, "x")["n"]
-        self._n_output = np.arange(len(a), dtype=np.int64)
-        self._y_fpga   = a
-        self._y_python = b_ref
-        self._error    = a - b_ref
+        res = fft_an.analisar_bundle_fft(self.bundle, mode=self.var_fft_mode.get())
+        self.resultado = res
+        self.metrics = res["metrics"]
+        self._cmp_label = res["cmp_label"]
+        self._x_input   = res["x_input"]
+        self._n_input   = res["n_input"]
+        self._n_output  = res["n_output"]
+        self._y_fpga    = res["y_fpga"]
+        self._y_python  = res["y_python"]
+        self._error     = res["error"]
 
     def _update_metrics_ui(self):
         m = self.metrics
@@ -577,48 +537,6 @@ class ComparatorWindow(tk.Toplevel):
             messagebox.showerror("Erro ao exportar", str(e))
 
     def _write_report(self, out_path: str):
-        m = self.metrics
-        b = self.bundle
-        x_sec = dsp.section_by_name(b, "x")
-
-        snr = m["snr_db"]
-        if snr == float("inf"):
-            snr_str = "infinito (FPGA idêntica a NumPy)"
-        elif snr == float("-inf"):
-            snr_str = "-inf (referência praticamente zero)"
-        else:
-            snr_str = f"{snr:.4f} dB"
-
-        rel = m["max_rel_error"]
-        rel_str = ("n/a" if np.isnan(rel)
-                   else f"{rel:.6g} (em índice {m['max_rel_index']})")
-
-        ts = _dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
+        texto = fft_an.formatar_relatorio_fft(self.resultado, self.bundle, path=self.path)
         with open(out_path, "w", encoding="utf-8") as f:
-            f.write("# RELATORIO DE COMPARACAO MORPHE\n")
-            f.write(f"# gerado: {ts}\n")
-            f.write(f"# bundle: {self.path}\n")
-            f.write(f"# bundle_saved: {b.get('saved', '-')}\n")
-            f.write(f"# bundle_title: {b.get('title', '-')}\n")
-            f.write("# tipo: fft\n")
-            f.write(f"# fft_mode: {self.var_fft_mode.get()}\n")
-            f.write(f"# sinal_entrada: {x_sec.get('description', '-')}\n")
-            f.write(f"# fs_entrada: {x_sec.get('fs', 1.0)}\n")
-            f.write(f"# n_amostras_entrada: {len(x_sec['data'])}\n")
-            f.write("\n")
-            f.write("## METRICAS (FPGA vs NumPy)\n")
-            f.write(f"n_amostras_comparadas:  {m['n']}\n")
-            f.write(f"erro_abs_max:           {m['max_abs_error']:.10g}\n")
-            f.write(f"erro_rms:               {m['rms_error']:.10g}\n")
-            f.write(f"snr_db:                 {snr_str}\n")
-            f.write(f"erro_rel_max:           {rel_str}\n")
-            f.write(f"norma_referencia:       {m['norm_ref']:.10g}\n")
-            f.write(f"norma_diferenca:        {m['norm_diff']:.10g}\n")
-            f.write("\n")
-            f.write("## ARRAYS (k  fpga  numpy  erro)\n")
-            for i in range(len(self._n_output)):
-                f.write(f"{int(self._n_output[i])}\t"
-                        f"{float(self._y_fpga[i]):.8e}\t"
-                        f"{float(self._y_python[i]):.8e}\t"
-                        f"{float(self._error[i]):.8e}\n")
+            f.write(texto)

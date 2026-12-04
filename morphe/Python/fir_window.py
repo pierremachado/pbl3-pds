@@ -2,7 +2,7 @@
 fir_window.py — janela do Filtro FIR passa-baixas via FPGA (TCP).
 
 Integra o módulo Verilog FIR.v (Q15.16, blocos de 1024 amostras via
-overlap-save) e os switches físicos SW[2:0] / displays HEX0-HEX1 da DE1-SoC
+overlap-save) e os switches físicos SW[9:7] / displays HEX5..HEX0 / LEDR[9:6] da DE1-SoC
 ao aplicativo Morphe:
   - Modo sinal/arquivo no PC (OP_FIR_SIGNAL = 11): carrega .wav/.csv/.npy,
     gera sinais no SignalPanel ou usa a última captura do ADC, envia x[n]
@@ -53,6 +53,7 @@ from morphe_protocol import (
 from plot_toolbar import PlotToolbar
 from popout_helper import open_or_focus, refresh_all
 from signal_panel import SignalPanel
+from fir_comparator_window import FirComparatorWindow
 
 
 # Timeout mínimo para filtragem FIR (áudios de 8 s com Blackman 379 taps
@@ -201,9 +202,10 @@ class FirWindow(tk.Toplevel):
             f"• Blocos de {FIR_N_SAMPLES} amostras (overlap-save para sinais longos)\n"
             f"• Até {FIR_N_TAPS_MAX} taps; ponto fixo int32 Q15.16 com acumulador de 80 bits\n"
             "• Janelas: Retangular (127), Hamming (253), Blackman (379), Hanning (253)\n"
-            "• Switches SW[2:0] no modo placa:\n"
-            "    SW[0]=1 ON / 0 OFF (HEX0: n / F)\n"
-            "    SW[2:1]=00 Ret, 01 Hamm, 10 Black, 11 Hann (HEX1: r / H / b)"
+            "• Switches SW[9:7] no modo placa (esquerda → direita):\n"
+            "    SW[9]=1 ON / 0 OFF (HEX5..HEX3: On / OFF)\n"
+            "    SW[8:7]=00 Ret, 01 Hamm, 10 Black, 11 Hann (HEX0: r / H / b / h)\n"
+            "• LEDs de status: LEDR[9]=Lendo, [8]=Processando, [7]=Gravando, [6]=Erro"
         )
         theme.make_banner(
             hw_section.body, kind="info", text=hw_text,
@@ -276,6 +278,12 @@ class FirWindow(tk.Toplevel):
             op, text="Salvar bundle (x, y, ref) em .mrph",
             style="Secondary.TButton",
             command=self._on_salvar_mrph,
+        ).pack(fill="x", pady=(0, 4))
+
+        ttk.Button(
+            op, text="Abrir Analisador FIR (.mrph)",
+            style="Outline.TButton",
+            command=self._on_abrir_analisador_fir,
         ).pack(fill="x")
 
         self.var_resumo_cmp = tk.StringVar(value="")
@@ -613,6 +621,9 @@ class FirWindow(tk.Toplevel):
             messagebox.showinfo("OK", f"Áudio filtrado salvo em:\n{path}")
         except Exception as e:
             messagebox.showerror("Erro ao salvar .wav", str(e))
+
+    def _on_abrir_analisador_fir(self):
+        FirComparatorWindow(self)
 
     def _on_salvar_mrph(self):
         if self.x_sig is None:

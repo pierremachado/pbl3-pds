@@ -63,7 +63,7 @@ OP_FIR  = 10  # filtro FIR em blocos sobre arquivo .wav na placa
 OP_FIR_SIGNAL = 11  # filtro FIR em blocos sobre sinal int32 Q15.16 via TCP
 
 # Modos do FIR enviados no campo flags do cabecalho (ver morphe_protocol.h).
-FIR_MODO_SW    = 0   # le SW[2:0] da placa (on/off e janela)
+FIR_MODO_SW    = 0   # le SW[9:7] da placa (on/off e janela)
 FIR_MODO_RET   = 1   # Retangular (127 taps)
 FIR_MODO_HAMM  = 2   # Hamming (253 taps)
 FIR_MODO_BLACK = 3   # Blackman (379 taps)
@@ -71,7 +71,7 @@ FIR_MODO_HANN  = 4   # Hanning (253 taps)
 FIR_MODO_OFF   = 5   # Bypass (sem filtrar)
 
 FIR_MODO_NOMES = {
-    FIR_MODO_SW:    "Switches da placa (SW[2:0])",
+    FIR_MODO_SW:    "Switches da placa (SW[9:7])",
     FIR_MODO_RET:   "Retangular (127 taps)",
     FIR_MODO_HAMM:  "Hamming (253 taps)",
     FIR_MODO_BLACK: "Blackman (379 taps)",

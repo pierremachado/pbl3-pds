@@ -19,6 +19,7 @@ from aquisicao_window import AquisicaoWindow
 from fft_window import FFTWindow
 from fir_window import FirWindow
 from comparator_window import ComparatorWindow
+from fir_comparator_window import FirComparatorWindow
 from tcp_panel import TcpConfigPanel
 
 # Créditos do rodapé, uma linha cada: (texto, perfil do LinkedIn ou ""). O
@@ -124,9 +125,15 @@ class MorpheMainWindow(tk.Tk):
         ).pack(anchor="w", pady=(0, 10))
         ttk.Button(
             comparison,
-            text="Comparar .mrph (FPGA) × NumPy",
+            text="Comparar FFT (.mrph FPGA × NumPy)",
             style="Secondary.TButton",
             command=self._open_comparator,
+        ).pack(fill="x", pady=3)
+        ttk.Button(
+            comparison,
+            text="Analisar FIR (.mrph FPGA × Q15.16 / float64)",
+            style="Secondary.TButton",
+            command=self._open_fir_comparator,
         ).pack(fill="x", pady=3)
 
     def _area_rolavel(self) -> ttk.Frame:
@@ -217,6 +224,9 @@ class MorpheMainWindow(tk.Tk):
 
     def _open_comparator(self):
         ComparatorWindow(self)
+
+    def _open_fir_comparator(self):
+        FirComparatorWindow(self)
 
 
 if __name__ == "__main__":
