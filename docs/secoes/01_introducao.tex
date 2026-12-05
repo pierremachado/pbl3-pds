@@ -62,26 +62,77 @@
 
     \begin{columns}[c]
     
-        \begin{column}{0.55\textwidth}
+        \begin{column}{0.49\textwidth}
                 \begin{itemize}
                     \item FIR (\textit{Finite Impulse Response}) é uma classe de filtros digitais cuja resposta ao impulso possui duração finita.
         
-                    \vspace{0.3cm}
+                    \vspace{0.25cm}
         
                     \item Sua implementação é baseada em uma combinação linear de amostras atuais e anteriores do sinal de entrada.
         
-                    \vspace{0.3cm}
+                    \vspace{0.25cm}
         
-                    \item Apresenta estabilidade garantida quando seus coeficientes são finitos e permite obter fase linear, mediante condições apropriadas sobre os coeficientes.
+                    \item Apresenta estabilidade garantida (BIBO) e permite obter fase linear exata mediante simetria dos coeficientes.
                 \end{itemize}
         \end{column}
     
-        \begin{column}{0.40\textwidth}
-            \begin{figure}
-                \centering
-                \includegraphics[width=\textwidth]{imagens/2.png}
-                \caption{Filtro FIR. Fonte: Wikipédia}
-            \end{figure}
+        \begin{column}{0.49\textwidth}
+            \centering
+            \begin{tikzpicture}[scale=0.62, transform shape]
+                % Entrada
+                \node[font=\scriptsize\bfseries, text=hpsBlue] (xin) at (-0.85, 2.3) {$x[n]$};
+
+                % Blocos de atraso z^-1
+                \node[flowbox=hpsMid, minimum width=0.85cm, minimum height=0.62cm] (z1) at (1.05, 2.3) {$z^{-1}$};
+                \node[flowbox=hpsMid, minimum width=0.85cm, minimum height=0.62cm] (z2) at (2.85, 2.3) {$z^{-1}$};
+                \node[font=\scriptsize\bfseries, text=slateText] (dots1) at (4.15, 2.3) {$\cdots$};
+                \node[flowbox=hpsMid, minimum width=0.85cm, minimum height=0.62cm] (zm) at (5.45, 2.3) {$z^{-1}$};
+
+                % Ganhos h[k]
+                \node[flowbox=fpgaGreen, minimum width=0.85cm, minimum height=0.58cm] (h0) at (0.05, 1.05) {$h[0]$};
+                \node[flowbox=fpgaGreen, minimum width=0.85cm, minimum height=0.58cm] (h1) at (1.95, 1.05) {$h[1]$};
+                \node[flowbox=fpgaGreen, minimum width=0.85cm, minimum height=0.58cm] (h2) at (3.75, 1.05) {$h[2]$};
+                \node[flowbox=fpgaGreen, minimum width=0.85cm, minimum height=0.58cm] (hm) at (6.35, 1.05) {$h[M]$};
+
+                % Somadores
+                \node[circle, draw=busOrange!90!black, fill=busLight, line width=0.8pt,
+                      inner sep=1.5pt, font=\scriptsize\bfseries] (s1) at (1.95, -0.15) {$+$};
+                \node[circle, draw=busOrange!90!black, fill=busLight, line width=0.8pt,
+                      inner sep=1.5pt, font=\scriptsize\bfseries] (s2) at (3.75, -0.15) {$+$};
+                \node[font=\scriptsize\bfseries, text=slateText] (dots2) at (5.05, -0.15) {$\cdots$};
+                \node[circle, draw=busOrange!90!black, fill=busLight, line width=0.8pt,
+                      inner sep=1.5pt, font=\scriptsize\bfseries] (sm) at (6.35, -0.15) {$+$};
+
+                % Saida
+                \node[font=\scriptsize\bfseries, text=fpgaGreen!85!black] (yout) at (7.45, -0.15) {$y[n]$};
+
+                % Linha superior (atrasos)
+                \draw[dataarrow] (xin.east) -- (z1.west);
+                \draw[dataarrow] (z1.east) -- (z2.west);
+                \draw[dataarrow] (z2.east) -- (dots1.west);
+                \draw[dataarrow] (dots1.east) -- (zm.west);
+                \draw[dataarrow] (zm.east) -| (hm.north);
+
+                % Derivacoes para h[k]
+                \fill[hpsBlue] (0.05, 2.3) circle (1.6pt);
+                \fill[hpsBlue] (1.95, 2.3) circle (1.6pt);
+                \fill[hpsBlue] (3.75, 2.3) circle (1.6pt);
+                \draw[dataarrow] (0.05, 2.3) -- (h0.north);
+                \draw[dataarrow] (1.95, 2.3) -- (h1.north);
+                \draw[dataarrow] (3.75, 2.3) -- (h2.north);
+
+                % Conexoes h[k] -> somadores -> saida
+                \draw[dataarrow] (h0.south) |- (s1.west);
+                \draw[dataarrow] (h1.south) -- (s1.north);
+                \draw[dataarrow] (h2.south) -- (s2.north);
+                \draw[dataarrow] (hm.south) -- (sm.north);
+                \draw[dataarrow] (s1.east) -- (s2.west);
+                \draw[dataarrow] (s2.east) -- (dots2.west);
+                \draw[dataarrow] (dots2.east) -- (sm.west);
+                \draw[dataarrow] (sm.east) -- (yout.west);
+            \end{tikzpicture}
+            \\[4pt]
+            {\scriptsize\textcolor{slateText}{Estrutura em forma direta de um filtro FIR de ordem $M$.}}
         \end{column}
     
     \end{columns}
@@ -103,7 +154,7 @@
             \item $x[n]$: sinal de entrada;
             \item $y[n]$: sinal de saída;
             \item $h[k]$: coeficientes do filtro;
-            \item $M$: ordem do filtro.
+            \item $M$: ordem do filtro (comprimento $N = M + 1$ coeficientes).
         \end{itemize}
     \end{block}
 
@@ -192,7 +243,7 @@
 
     \vspace{-0.3cm}
 
-    \begin{block}{Janela de Hann}
+    \begin{block}{Janela de Hanning (Hann)}
         \[
         w[n] = 0{,}5 - 0{,}5\cos\!\left(\frac{2\pi n}{N-1}\right), \quad 0 \leq n \leq N-1
         \]

@@ -42,21 +42,20 @@
 
     \begin{block}{Especificações de frequência}
         \begin{itemize}
-            \item Frequência de amostragem: $F_A=44{,}1$ kHz;
-            \item Banda de passagem: $0 \leq f \leq 3$ kHz;
-            \item Banda de transição: $3$ kHz a $3{,}7$ kHz;
-            \item Banda de rejeição: $f \geq 3{,}7$ kHz.
+            \item Frequência de amostragem: $F_s = 44{,}1\text{ kHz}$;
+            \item Banda de passagem: $0 \leq f \leq 3{,}0\text{ kHz}$;
+            \item Banda de transição: $3{,}0\text{ kHz}$ a $3{,}7\text{ kHz}$ ($\Delta f = 700\text{ Hz}$);
+            \item Banda de rejeição: $f \geq 3{,}7\text{ kHz}$;
+            \item Frequência de corte adotada (ponto médio): $f_c = 3{,}35\text{ kHz}$ ($\omega_c = \frac{2\pi f_c}{F_s} \approx 0{,}477\text{ rad/am.}$).
         \end{itemize}
-
-        Essas informações foram suficientes para implementação da resposta ideal do filtro.
     \end{block}
 
 \end{frame}
 
 \begin{frame}{Resposta ao Impulso Ideal}
 
-    \begin{block}{Resposta em frequência ideal (causal, fase linear)}
-        O filtro passa-baixas ideal deslocado por $\alpha = \frac{N-1}{2}$ apresenta resposta retangular com atraso de grupo constante:
+    \begin{block}{Resposta em frequência ideal deslocada (fase linear)}
+        Para obter fase linear com atraso de grupo constante $\alpha = \frac{N-1}{2}$, define-se a resposta passa-baixas ideal deslocada:
 
         \[
         H_d(e^{j\omega}) =
@@ -66,7 +65,7 @@
         \end{cases}
         \]
 
-        Aplicando a transformada inversa de Fourier, obtemos:
+        Aplicando a transformada inversa de Fourier (DTFT$^{-1}$), obtemos:
         \[
         h_d[n] =
         \begin{cases}
@@ -76,6 +75,8 @@
         \end{cases}
         \qquad \text{com } \alpha=\frac{N-1}{2}
         \]
+
+        {\footnotesize\textcolor{slateText}{Nota: $h_d[n]$ ainda possui suporte infinito (não-causal); a causalidade é garantida no passo seguinte pelo janelamento em $0 \leq n \leq N-1$.}}
     \end{block}
 
 \end{frame}
@@ -88,9 +89,10 @@
         \frac{\omega_c}{\pi}(n-\alpha)
         \right)
         \]
+        {\tiny\textcolor{slateText}{Convenção normalizada: $\operatorname{sinc}(x) = \frac{\sin(\pi x)}{\pi x}$ (para $x \neq 0$) e $\operatorname{sinc}(0) = 1$.}}
     \end{block}
 
-    \begin{block}{2. Aplicação da janela causal ($0 \leq n \leq N-1$)}
+    \begin{block}{2. Janelamento causal ($0 \leq n \leq N-1$ — FIR Tipo I)}
         \[
         h[n]=h_d[n]\cdot w[n], \quad 0 \leq n \leq N-1
         \]
@@ -108,30 +110,29 @@
 
 \begin{frame}{Projeto do Filtro: Estimativa da Ordem}
 
-    \begin{block}{Critério de projeto}
-        O número de coeficientes foi estimado considerando a
-        largura da banda de transição e as características
-        espectrais de cada janela.
+    \begin{block}{Critério de projeto ($\Delta f = 700\text{ Hz},\; F_s = 44{,}1\text{ kHz}$)}
+        \footnotesize
+        A partir da largura do lóbulo principal de cada janela ($\Delta\omega_{\text{lóbulo}} = 2c\pi/M$, com $c \in \{2, 4, 6\}$) e da banda de transição $\Delta\omega = 2\pi\Delta f / F_s$:
+        \[
+            M \approx c\,\frac{F_s}{\Delta f}, \qquad N = M + 1 \;\;\text{(ímpar $\Rightarrow$ FIR Tipo I, atraso inteiro $\alpha$)}
+        \]
     \end{block}
 
     \begin{block}{Comprimento adotado}
         \begin{center}
-        \begin{tabular}{|c|c|}
-            \hline
-            \textbf{Janela} & \textbf{Coeficientes ($N$)}\\
-            \hline
-            Retangular & 127\\
-            Hann & 253\\
-            Hamming & 253\\
-            Blackman & 379\\
-            \hline
+        \footnotesize
+        \renewcommand{\arraystretch}{1.15}
+        \begin{tabular}{l c c c}
+            \toprule
+            \textbf{Janela} & \textbf{Fator ($c$)} & \textbf{Ordem ($M$)} & \textbf{Coeficientes ($N$)} \\
+            \midrule
+            Retangular & 2 & 126 & \textbf{127} \\
+            Hanning    & 4 & 252 & \textbf{253} \\
+            Hamming    & 4 & 252 & \textbf{253} \\
+            Blackman   & 6 & 378 & \textbf{379} \\
+            \bottomrule
         \end{tabular}
         \end{center}
     \end{block}
-
-    \begin{alertblock}{Observação}
-        Os comprimentos são estimativas iniciais de projeto,
-        utilizadas para avaliar o desempenho de cada janela.
-    \end{alertblock}
 
 \end{frame}
