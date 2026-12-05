@@ -175,6 +175,20 @@ def _escolher_janela_zoom(y: np.ndarray, n_taps: int, largura: int = 2000) -> tu
     return melhor_i, melhor_i + largura
 
 
+def _espectro_para_dbfs(mag_unilateral: np.ndarray, n_samples: int,
+                        eps: float = 1e-12) -> np.ndarray:
+    """Converte |rfft(x)|/N para dBFS unilateral (FS = 1,0 -> senoide de pico 1 = 0 dBFS)."""
+    amp = np.asarray(mag_unilateral, dtype=np.float64).copy()
+    if amp.size > 2:
+        if n_samples % 2 == 0:
+            amp[1:-1] *= 2.0
+        else:
+            amp[1:] *= 2.0
+    elif amp.size == 2 and n_samples % 2 == 1:
+        amp[1] *= 2.0
+    return 20.0 * np.log10(amp + eps)
+
+
 def _analisar_resposta_filtro(h_float: np.ndarray, h_q: np.ndarray,
                               fc_hz: float, fs_hz: float,
                               n_fft_h: int = 16384) -> dict:
@@ -191,12 +205,11 @@ def _analisar_resposta_filtro(h_float: np.ndarray, h_q: np.ndarray,
     mag_q_db = 20.0 * np.log10(mag_q + eps)
     diff_mag = np.abs(mag_q - mag_flt)
 
-    # Estima banda de passagem (ate fc - 0.5*bt) e banda de rejeicao (acima de fc + 0.5*bt)
-    n_taps = len(h_float)
-    # Largura aproximada de transicao (保守: 2*fs/N para janelas suaves, 1*fs/N retangular)
-    delta_f = max(400.0, 2.5 * fs_hz / max(n_taps, 1))
-    fp_lim = max(0.0, fc_hz - delta_f)
-    fs_lim = min(0.49 * fs_hz, fc_hz + delta_f)
+    # Banda de passagem e banda de rejeição conforme especificação de projeto
+    # (para fc = 3350 Hz: PB <= 3000 Hz, transição 3000..3700 Hz, SB >= 3700 Hz)
+    meia_transicao_hz = 350.0
+    fp_lim = max(0.0, fc_hz - meia_transicao_hz)
+    fs_lim = min(0.49 * fs_hz, fc_hz + meia_transicao_hz)
 
     pb_mask = freqs_h <= fp_lim
     sb_mask = freqs_h >= fs_lim
@@ -385,28 +398,44 @@ def analisar_bundle_fir(bundle: dict,
         "margem_dinamica_y_pct": (100.0 * max_abs_y / 32768.0),
     }
 
-    # 5. Análise no domínio da frequência (|X(f)|, |Y_fpga(f)|, |Y_float(f)|)
+    # 5. Análise no domínio da frequência (|X(f)|, |Y_fpga(f)|, |Y_float(f)| em dBFS, FS=1.0)
     freqs, X_mag = fir_core.espectro_unilateral(x, fs_hz)
     _, Y_fpga_mag = fir_core.espectro_unilateral(y_fpga, fs_hz)
     _, Y_float_mag = fir_core.espectro_unilateral(y_ref_float, fs_hz)
+    X_dbfs = _espectro_para_dbfs(X_mag, n_samples)
+    Y_fpga_dbfs = _espectro_para_dbfs(Y_fpga_mag, n_samples)
+    Y_float_dbfs = _espectro_para_dbfs(Y_float_mag, n_samples)
     spec_err = Y_fpga_mag - Y_float_mag
     metricas_freq = dsp.compute_error_metrics(Y_fpga_mag, Y_float_mag)
 
-    # Atenuação de ruído na banda de rejeição do sinal
+    # Atenuação da banda de rejeição em relação à banda passante (diferença de picos em dBFS)
+    # Usa a banda de transição especificada no projeto (±350 Hz em torno de fc -> PB <= 3 kHz, SB >= 3,7 kHz)
     if modo != FIR_MODO_OFF and fc_hz is not None:
-        f_sb_sinal = min(0.45 * fs_hz, fc_hz + 650.0)
+        f_pb_sinal = min(3000.0, max(0.0, fc_hz - 350.0))
+        f_sb_sinal = min(0.45 * fs_hz, fc_hz + 350.0)
+        pb_mask = freqs <= f_pb_sinal
         sb_mask = freqs >= f_sb_sinal
-        p_in_sb = float(np.sum(X_mag[sb_mask] ** 2)) if np.any(sb_mask) else 0.0
-        p_out_sb = float(np.sum(Y_fpga_mag[sb_mask] ** 2)) if np.any(sb_mask) else 0.0
-        p_flt_sb = float(np.sum(Y_float_mag[sb_mask] ** 2)) if np.any(sb_mask) else 0.0
+        pb_peak_fpga_dbfs = float(np.max(Y_fpga_dbfs[pb_mask])) if np.any(pb_mask) else float("nan")
+        sb_peak_fpga_dbfs = float(np.max(Y_fpga_dbfs[sb_mask])) if np.any(sb_mask) else float("nan")
+        pb_peak_float_dbfs = float(np.max(Y_float_dbfs[pb_mask])) if np.any(pb_mask) else float("nan")
+        sb_peak_float_dbfs = float(np.max(Y_float_dbfs[sb_mask])) if np.any(sb_mask) else float("nan")
         atten_sb_fpga_db = (
-            10.0 * math.log10(p_in_sb / p_out_sb) if (p_in_sb > 0 and p_out_sb > 0) else float("nan")
+            pb_peak_fpga_dbfs - sb_peak_fpga_dbfs
+            if (not np.isnan(pb_peak_fpga_dbfs) and not np.isnan(sb_peak_fpga_dbfs))
+            else float("nan")
         )
         atten_sb_float_db = (
-            10.0 * math.log10(p_in_sb / p_flt_sb) if (p_in_sb > 0 and p_flt_sb > 0) else float("nan")
+            pb_peak_float_dbfs - sb_peak_float_dbfs
+            if (not np.isnan(pb_peak_float_dbfs) and not np.isnan(sb_peak_float_dbfs))
+            else float("nan")
         )
     else:
+        f_pb_sinal = 0.0
         f_sb_sinal = 0.0
+        pb_peak_fpga_dbfs = float("nan")
+        sb_peak_fpga_dbfs = float("nan")
+        pb_peak_float_dbfs = float("nan")
+        sb_peak_float_dbfs = float("nan")
         atten_sb_fpga_db = 0.0
         atten_sb_float_db = 0.0
 
@@ -415,9 +444,17 @@ def analisar_bundle_fir(bundle: dict,
         "X_mag": X_mag,
         "Y_fpga_mag": Y_fpga_mag,
         "Y_float_mag": Y_float_mag,
+        "X_dbfs": X_dbfs,
+        "Y_fpga_dbfs": Y_fpga_dbfs,
+        "Y_float_dbfs": Y_float_dbfs,
         "erro_mag": spec_err,
         "metricas": metricas_freq,
+        "f_passband_hz": f_pb_sinal,
         "f_stopband_hz": f_sb_sinal,
+        "pb_peak_fpga_dbfs": pb_peak_fpga_dbfs,
+        "sb_peak_fpga_dbfs": sb_peak_fpga_dbfs,
+        "pb_peak_float_dbfs": pb_peak_float_dbfs,
+        "sb_peak_float_dbfs": sb_peak_float_dbfs,
         "atenuacao_stopband_fpga_db": atten_sb_fpga_db,
         "atenuacao_stopband_float_db": atten_sb_float_db,
     }
@@ -530,8 +567,10 @@ def formatar_relatorio_fir(res: dict, bundle: dict,
         f"erro_espectral_max:      {mf['max_abs_error']:.6e}",
         f"erro_espectral_rms:      {mf['rms_error']:.6e}",
         f"snr_espectral_db:        {_fmt_snr(mf['snr_db'])}",
-        f"atenuacao_ruido_fpga:    {esp['atenuacao_stopband_fpga_db']:.2f} dB (f >= {esp['f_stopband_hz']:.0f} Hz)",
-        f"atenuacao_ruido_float:   {esp['atenuacao_stopband_float_db']:.2f} dB (f >= {esp['f_stopband_hz']:.0f} Hz)",
+        f"pico_passband_fpga:      {esp['pb_peak_fpga_dbfs']:.2f} dBFS (f <= {esp['f_passband_hz']:.0f} Hz)",
+        f"pico_stopband_fpga:      {esp['sb_peak_fpga_dbfs']:.2f} dBFS (f >= {esp['f_stopband_hz']:.0f} Hz)",
+        f"atenuacao_ruido_fpga:    {esp['atenuacao_stopband_fpga_db']:.2f} dB (SB >= {esp['f_stopband_hz']:.0f} Hz vs PB <= {esp['f_passband_hz']:.0f} Hz)",
+        f"atenuacao_ruido_float:   {esp['atenuacao_stopband_float_db']:.2f} dB (SB >= {esp['f_stopband_hz']:.0f} Hz vs PB <= {esp['f_passband_hz']:.0f} Hz)",
     ]
 
     if rh is not None:
@@ -609,13 +648,12 @@ def exportar_graficos_fir(res: dict, pasta_saida: str,
     _estilizar_eixo(ax3)
     salvos.append(_salvar_fig(fig1, os.path.join(pasta_saida, f"{prefixo}_01_tempo_erro.png"), dpi))
 
-    # --- 2. Domínio da frequência: |X|, |Y_fpga|, |Y_float| e erro espectral ---
+    # --- 2. Domínio da frequência: |X|, |Y_fpga|, |Y_float| em dBFS e erro espectral ---
     esp = res["espectro"]
     freqs = esp["freqs"]
-    eps = 1e-12
-    X_db = 20.0 * np.log10(esp["X_mag"] + eps)
-    Yf_db = 20.0 * np.log10(esp["Y_fpga_mag"] + eps)
-    Yr_db = 20.0 * np.log10(esp["Y_float_mag"] + eps)
+    X_db = esp["X_dbfs"]
+    Yf_db = esp["Y_fpga_dbfs"]
+    Yr_db = esp["Y_float_dbfs"]
 
     fig2 = Figure(figsize=(10, 7.5), dpi=dpi)
     ax1, ax2, ax3 = fig2.subplots(3, 1, sharex=True)
@@ -623,17 +661,22 @@ def exportar_graficos_fir(res: dict, pasta_saida: str,
     ax1.plot(freqs, Yf_db, color=dsp.COLOR_Y, alpha=0.9, linewidth=0.8, label="|Y_fpga(f)| Saída")
     if p["fc_hz"]:
         ax1.axvline(p["fc_hz"], color="#dc2626", linestyle="--", linewidth=0.9, label=f"fc = {p['fc_hz']:g} Hz")
-    ax1.set_title(
-        f"{titulo_base} — Domínio da Frequência "
-        f"(atenuação ruído >= {esp['f_stopband_hz']:.0f} Hz: {esp['atenuacao_stopband_fpga_db']:.2f} dB)"
-    )
-    ax1.set_ylabel("Magnitude (dB)")
+    rh = res["resposta_h"]
+    if rh is not None:
+        titulo_esp = (
+            f"{titulo_base} — Domínio da Frequência "
+            f"(atenuação |H| ≥ {rh['sb_lim_hz']:.0f} Hz: {rh['sb_atten_q1516_db']:.2f} dB)"
+        )
+    else:
+        titulo_esp = f"{titulo_base} — Domínio da Frequência"
+    ax1.set_title(titulo_esp)
+    ax1.set_ylabel("Magnitude (dBFS)")
     ax1.legend(loc="upper right", fontsize=8)
     _estilizar_eixo(ax1)
 
     ax2.plot(freqs, Yf_db, color=dsp.COLOR_Y, linewidth=0.9, label="|Y_fpga(f)| Q15.16")
     ax2.plot(freqs, Yr_db, color="#dc2626", linewidth=0.8, linestyle="--", alpha=0.85, label="|Y_float(f)| float64")
-    ax2.set_ylabel("Magnitude (dB)")
+    ax2.set_ylabel("Magnitude (dBFS)")
     ax2.legend(loc="upper right", fontsize=8)
     _estilizar_eixo(ax2)
 
@@ -691,20 +734,27 @@ def exportar_graficos_fir(res: dict, pasta_saida: str,
     err_int = res["erro_tempo_float"][margem:len(res["erro_tempo_float"]) - margem] \
         if len(res["erro_tempo_float"]) > 2 * margem else res["erro_tempo_float"]
 
-    ax1.hist(err_int * 1e6, bins=60, color="#2563eb", alpha=0.8, edgecolor="white", linewidth=0.3)
+    err_int_lsb = err_int / Q1516_LSB
+    mean_lsb = float(np.mean(err_int_lsb))
+    rmse_lsb = float(np.sqrt(np.mean(err_int_lsb ** 2)))
+    ax1.hist(err_int_lsb, bins=60, color="#2563eb", alpha=0.8, edgecolor="white", linewidth=0.3)
+    ax1.axvline(mean_lsb, color="#dc2626", linestyle="--", linewidth=0.9,
+                label=f"média = {mean_lsb:.2f} LSB (RMSE = {rmse_lsb:.2f} LSB)")
     ax1.set_title("Distribuição do erro y_fpga − y_float (regime interno)")
-    ax1.set_xlabel("Erro (× 10⁻⁶)")
+    ax1.set_xlabel("Erro (LSB)  [1 LSB = 2⁻¹⁶]")
     ax1.set_ylabel("Contagem de amostras")
+    ax1.legend(loc="upper right", fontsize=8)
     _estilizar_eixo(ax1)
 
     q = res["quantizacao"]
-    ax2.plot(np.arange(len(q["err_h"])), q["err_h"] * 1e6, color="#ea580c", linewidth=0.9, label="h_q15.16 − h_float")
-    lim_u = Q1516_HALF_LSB * 1e6
-    ax2.axhline(lim_u, color="#dc2626", linestyle="--", linewidth=0.9, label=f"±0,5 LSB (±{lim_u:.2f}×10⁻⁶)")
-    ax2.axhline(-lim_u, color="#dc2626", linestyle="--", linewidth=0.9)
+    err_h_lsb = q["err_h"] / Q1516_LSB
+    ax2.plot(np.arange(len(err_h_lsb)), err_h_lsb, color="#ea580c", linewidth=0.9, label="h_q15.16 − h_float")
+    ax2.axhline(0.5, color="#dc2626", linestyle="--", linewidth=0.9, label="±0,5 LSB (limite de arredondamento)")
+    ax2.axhline(-0.5, color="#dc2626", linestyle="--", linewidth=0.9)
+    ax2.set_ylim(-0.62, 0.72)
     ax2.set_title("Erro de quantização dos coeficientes h[k]")
     ax2.set_xlabel("Índice k (tap)")
-    ax2.set_ylabel("Erro (× 10⁻⁶)")
+    ax2.set_ylabel("Erro (LSB)  [1 LSB = 2⁻¹⁶]")
     ax2.legend(loc="upper right", fontsize=8)
     _estilizar_eixo(ax2)
     salvos.append(_salvar_fig(fig4, os.path.join(pasta_saida, f"{prefixo}_04_quantizacao.png"), dpi))
@@ -824,26 +874,29 @@ def comparar_lote_fir(caminhos: list[str],
         _estilizar_eixo(ax_zoom)
         arquivos_gerados.append(_salvar_fig(fig_h, os.path.join(pasta_saida, "comparativo_janelas_H.png"), dpi))
 
-        # Espectro de saída sobreposto das janelas sobre o áudio
+        # Espectro de saída sobreposto das janelas sobre o áudio (em dBFS, FS=1.0)
         fig_s = Figure(figsize=(10.5, 5.2), dpi=dpi)
         ax_s = fig_s.add_subplot(111)
-        eps = 1e-12
         if resultados:
             esp0 = resultados[0][2]["espectro"]
-            ax_s.plot(esp0["freqs"], 20.0 * np.log10(esp0["X_mag"] + eps),
+            ax_s.plot(esp0["freqs"], esp0["X_dbfs"],
                       color="#94a3b8", alpha=0.45, linewidth=0.7, label="Entrada |X(f)|")
         for idx, (_p, _b, res) in enumerate(resultados):
             p = res["params"]
             esp = res["espectro"]
+            rh = res["resposta_h"]
             cor = cores[idx % len(cores)]
-            lbl = f"{p['nome_janela']} (N={p['n_taps']}, aten. {esp['atenuacao_stopband_fpga_db']:.1f} dB)"
-            ax_s.plot(esp["freqs"], 20.0 * np.log10(esp["Y_fpga_mag"] + eps),
+            if rh is not None:
+                lbl = f"{p['nome_janela']} (N={p['n_taps']}, |H| stop: {rh['sb_atten_q1516_db']:.1f} dB)"
+            else:
+                lbl = f"{p['nome_janela']} (N={p['n_taps']})"
+            ax_s.plot(esp["freqs"], esp["Y_fpga_dbfs"],
                       color=cor, alpha=0.85, linewidth=0.85, label=lbl)
         if fc_ref:
             ax_s.axvline(fc_ref, color="#111827", linestyle="--", linewidth=0.9, label=f"fc = {fc_ref:g} Hz")
         ax_s.set_title("Comparação Espectral das Saídas da FPGA (Q15.16)")
         ax_s.set_xlabel("Frequência (Hz)")
-        ax_s.set_ylabel("Magnitude (dB)")
+        ax_s.set_ylabel("Magnitude (dBFS)")
         ax_s.legend(loc="upper right", fontsize=8)
         _estilizar_eixo(ax_s)
         arquivos_gerados.append(_salvar_fig(fig_s, os.path.join(pasta_saida, "comparativo_janelas_espectro.png"), dpi))

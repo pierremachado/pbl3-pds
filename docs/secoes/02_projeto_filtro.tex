@@ -55,14 +55,13 @@
 
 \begin{frame}{Resposta ao Impulso Ideal}
 
-    \begin{block}{Resposta em frequência ideal}
-        O filtro passa-baixas ideal apresenta uma resposta
-        retangular no domínio da frequência:
+    \begin{block}{Resposta em frequência ideal (causal, fase linear)}
+        O filtro passa-baixas ideal deslocado por $\alpha = \frac{N-1}{2}$ apresenta resposta retangular com atraso de grupo constante:
 
         \[
         H_d(e^{j\omega}) =
         \begin{cases}
-            1, & |\omega| \leq \omega_c\\
+            e^{-j\omega\alpha}, & |\omega| \leq \omega_c\\
             0, & \omega_c < |\omega| \leq \pi
         \end{cases}
         \]
@@ -75,38 +74,35 @@
         \dfrac{\sin(\omega_c(n-\alpha))}
         {\pi(n-\alpha)}, & n\neq\alpha
         \end{cases}
-        \]
-
-        \[
-        \alpha=\frac{N-1}{2}
+        \qquad \text{com } \alpha=\frac{N-1}{2}
         \]
     \end{block}
 
 \end{frame}
 
 \begin{frame}{Projeto do Filtro: Cálculo dos Coeficientes}
-    \begin{block}{1. Resposta ao impulso ideal}
+    \begin{block}{1. Resposta ao impulso ideal deslocada ($\alpha = \frac{N-1}{2}$)}
         \[
         h_d[n]=\frac{\omega_c}{\pi}
-        \operatorname{sinc}\left(
+        \operatorname{sinc}\!\left(
         \frac{\omega_c}{\pi}(n-\alpha)
         \right)
         \]
     \end{block}
 
-    \begin{block}{2. Aplicação da janela}
+    \begin{block}{2. Aplicação da janela causal ($0 \leq n \leq N-1$)}
         \[
-        h[n]=h_d[n]\cdot w[n]
+        h[n]=h_d[n]\cdot w[n], \quad 0 \leq n \leq N-1
         \]
     \end{block}
 
     \begin{block}{3. Normalização}
         \[
         h_{\text{norm}}[n]=
-        \frac{h[n]}{\sum_{k=0}^{N-1}h[k]}
+        \frac{h[n]}{\sum_{k=0}^{N-1}h[k]}, \quad 0 \leq n \leq N-1
         \]
 
-        A normalização é feita para garantir que o filtro tenha ganho unitário em corrente contínua (DC), ou seja, que não altere a amplitude de um sinal constante.
+        A normalização garante ganho unitário em corrente contínua (DC), preservando a amplitude de sinais constantes.
     \end{block}
 \end{frame}
 

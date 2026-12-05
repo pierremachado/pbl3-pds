@@ -9,13 +9,13 @@
 
     \begin{columns}[t]
         \begin{column}{0.235\textwidth}
-            \metriccard[1.15cm]{hpsBlue}{RETANGULAR ($127$)}{\scriptsize Stop: 28,7 dB\\Rip: 0,443 dB}
+            \metriccard[1.15cm]{hpsBlue}{RETANGULAR ($127$)}{\scriptsize Stop: \textbf{20,6 dB}\\Rip: 1,116 dB}
         \end{column}
         \begin{column}{0.235\textwidth}
-            \metriccard[1.15cm]{fpgaGreen}{HAMMING ($253$)}{\scriptsize Stop: 57,6 dB\\Rip: 0,023 dB}
+            \metriccard[1.15cm]{fpgaGreen}{HAMMING ($253$)}{\scriptsize Stop: \textbf{54,0 dB}\\Rip: 0,028 dB}
         \end{column}
         \begin{column}{0.235\textwidth}
-            \metriccard[1.15cm]{busOrange}{HANNING ($253$)}{\scriptsize Stop: 54,2 dB\\Decaim. rápido}
+            \metriccard[1.15cm]{busOrange}{HANNING ($253$)}{\scriptsize Stop: \textbf{44,0 dB}\\Rip: 0,071 dB}
         \end{column}
         \begin{column}{0.235\textwidth}
             \metriccard[1.15cm]{hpsMid}{BLACKMAN ($379$)}{\scriptsize Stop: \textbf{71,0 dB}\\Rip: \textbf{0,004 dB}}
@@ -35,7 +35,7 @@
         \begin{column}{0.30\textwidth}
             \metriccard{hpsBlue}{ORDEM \& ATRASO}{$N = 127$ taps\\63 am. (1,43 ms)}
             \vspace{0.10cm}
-            \metriccard{warnRed}{ATENUAÇÃO ($\ge 4\text{ kHz}$)}{\textbf{40,99 dB}\\{\tiny(float64: 41,00 dB)}}
+            \metriccard{warnRed}{ATENUAÇÃO $|H|$ ($\ge 3{,}7\text{ kHz}$)}{\textbf{20,60 dB}\\{\tiny(float64: 20,60 dB)}}
             \vspace{0.10cm}
             \metriccard{fpgaGreen}{VALIDAÇÃO}{FPGA$\times$Q15: \textbf{0 LSB}\\SQNR: \textbf{72,55 dB}}
             \vspace{0.12cm}
@@ -58,12 +58,12 @@
         \begin{column}{0.30\textwidth}
             \metriccard{hpsBlue}{ORDEM \& ATRASO}{$N = 253$ taps\\126 am. (2,86 ms)}
             \vspace{0.10cm}
-            \metriccard{fpgaGreen}{ATENUAÇÃO ($\ge 4\text{ kHz}$)}{\textbf{72,37 dB}\\{\tiny(+31,4 dB vs Ret.)}}
+            \metriccard{fpgaGreen}{ATENUAÇÃO $|H|$ ($\ge 3{,}7\text{ kHz}$)}{\textbf{53,95 dB}\\{\tiny(+33,4 dB vs Ret.)}}
             \vspace{0.10cm}
             \metriccard{hpsMid}{VALIDAÇÃO}{FPGA$\times$Q15: \textbf{0 LSB}\\SQNR: \textbf{69,17 dB}}
             \vspace{0.12cm}
             \begin{exampleblock}{Síntese}
-                \scriptsize Forte salto de rejeição com ordem intermediária e ripple de 0,023 dB.
+                \scriptsize Forte salto de rejeição com ordem intermediária e ripple de 0,028 dB.
             \end{exampleblock}
         \end{column}
     \end{columns}
@@ -81,12 +81,12 @@
         \begin{column}{0.30\textwidth}
             \metriccard{hpsBlue}{ORDEM \& ATRASO}{$N = 253$ taps\\126 am. (2,86 ms)}
             \vspace{0.10cm}
-            \metriccard{fpgaGreen}{ATENUAÇÃO ($\ge 4\text{ kHz}$)}{\textbf{80,63 dB}\\{\tiny(float64: 83,63 dB)}}
+            \metriccard{fpgaGreen}{ATENUAÇÃO $|H|$ ($\ge 3{,}7\text{ kHz}$)}{\textbf{44,02 dB}\\{\tiny(float64: 43,94 dB)}}
             \vspace{0.10cm}
             \metriccard{hpsMid}{VALIDAÇÃO}{FPGA$\times$Q15: \textbf{0 LSB}\\SQNR: \textbf{69,36 dB}}
             \vspace{0.12cm}
             \begin{exampleblock}{Síntese}
-                \scriptsize Decaimento assintótico mais rápido que Hamming; \textbf{melhor custo-benefício}.
+                \scriptsize 1º lóbulo em 44 dB, com decaimento rápido ($-18\text{ dB/oit.}$) em altas frequências.
             \end{exampleblock}
         \end{column}
     \end{columns}
@@ -104,12 +104,12 @@
         \begin{column}{0.30\textwidth}
             \metriccard{hpsBlue}{ORDEM \& ATRASO}{$N = 379$ taps\\189 am. (4,29 ms)}
             \vspace{0.08cm}
-            \metriccard{fpgaGreen}{ATENUAÇÃO ($\ge 4\text{ kHz}$)}{\textbf{81,73 dB}\\{\tiny(maior obtida)}}
+            \metriccard{fpgaGreen}{ATENUAÇÃO $|H|$ ($\ge 3{,}7\text{ kHz}$)}{\textbf{71,04 dB}\\{\tiny(float64: 75,29 dB)}}
             \vspace{0.08cm}
             \metriccard{hpsMid}{VALIDAÇÃO}{FPGA$\times$Q15: \textbf{0 LSB}\\SQNR: \textbf{68,20 dB}}
             \vspace{0.10cm}
-            \begin{block}{Nota ($f_c$ e Q15.16)}
-                \scriptsize Piso Q15.16 limita em $\sim 82\text{ dB}$. Em $f_c=3{,}725\text{ kHz}$ caiu para 68,95 dB.
+            \begin{block}{Nota (Quantização Q15.16)}
+                \scriptsize Piso de 16 bits fracionários limita $|H|$ de 75,3 dB (\texttt{f64}) para 71,0 dB em hardware.
             \end{block}
         \end{column}
     \end{columns}
@@ -136,19 +136,19 @@
         \textcolor{white}{\textbf{FPGA$\times$Q15}} &
         \textcolor{white}{\textbf{RMSE (\texttt{f64})}} &
         \textcolor{white}{\textbf{SQNR}} &
-        \textcolor{white}{\textbf{Stop $|H|$}} &
-        \textcolor{white}{\textbf{Aten. Ruído}} \\
+        \textcolor{white}{\textbf{Teor.}} &
+        \textcolor{white}{\textbf{Stop $|H|$}} \\
         \midrule
-        Retangular & 127 & 1,43 ms & \textbf{0 LSB} & $2{,}28\times 10^{-5}$ & 72,55 dB & 28,73 dB & 40,99 dB \\
+        Retangular & 127 & 1,43 ms & \textbf{0 LSB} & $2{,}28\times 10^{-5}$ & 72,55 dB & 21 dB & 20,60 dB \\
         \rowcolor{hpsLight}
-        Hamming    & 253 & 2,86 ms & \textbf{0 LSB} & $3{,}32\times 10^{-5}$ & 69,17 dB & 57,65 dB & 72,37 dB \\
-        Hanning    & 253 & 2,86 ms & \textbf{0 LSB} & $3{,}25\times 10^{-5}$ & 69,36 dB & 54,17 dB & 80,63 dB \\
+        Hamming    & 253 & 2,86 ms & \textbf{0 LSB} & $3{,}32\times 10^{-5}$ & 69,17 dB & 53 dB & 53,95 dB \\
+        Hanning    & 253 & 2,86 ms & \textbf{0 LSB} & $3{,}25\times 10^{-5}$ & 69,36 dB & 44 dB & 44,02 dB \\
         \rowcolor{fpgaLight}
-        Blackman   & 379 & 4,29 ms & \textbf{0 LSB} & $3{,}72\times 10^{-5}$ & 68,20 dB & \textbf{71,04 dB} & \textbf{81,73 dB} \\
+        Blackman   & 379 & 4,29 ms & \textbf{0 LSB} & $3{,}72\times 10^{-5}$ & 68,20 dB & 74 dB & \textbf{71,04 dB} \\
         \bottomrule
     \end{tabular}
     \\[2pt]
-    {\tiny\textcolor{slateText}{Validação completa nas 352.800 amostras de \texttt{SinalRuidoso.wav} ($F_s = 44{,}1\text{ kHz}$, atenuação medida em $f \ge 4\text{ kHz}$).}}
+    {\tiny\textcolor{slateText}{352.800 amostras de \texttt{SinalRuidoso.wav} ($F_s = 44{,}1\text{ kHz}$). Teor.: Oppenheim~\cite{oppenheim-processamento}; Stop $|H|$ medida em $f \ge 3{,}7\text{ kHz}$ (Q15.16).}}
 \end{frame}
 
 % -------------------------------------------------------------------------
@@ -162,7 +162,7 @@
         \begin{column}{0.49\textwidth}
             \centering
             \includegraphics[width=\textwidth]{blackman_3350Hz_04_quantizacao.png}\\[-2pt]
-            {\tiny\textcolor{slateText}{Erro centrado em zero e $h[k]$ dentro de $\pm 0{,}5\text{ LSB}$.}}
+            {\tiny\textcolor{slateText}{Erro em LSB: média $-0{,}5\text{ LSB}$ (\texttt{>>> 16}) e $h[k]$ em $\pm 0{,}5\text{ LSB}$.}}
         \end{column}
     \end{columns}
 
@@ -186,16 +186,16 @@
 
 % -------------------------------------------------------------------------
 \begin{frame}{Síntese dos Resultados}
-    \begin{block}{Desempenho das Janelas ($f_c = 3{,}35\text{ kHz}$ · 352.800 amostras)}
+    \begin{block}{Desempenho das Janelas ($f_c = 3{,}35\text{ kHz}$ · Stopband $f \ge 3{,}7\text{ kHz}$)}
         \scriptsize
         \begin{itemize}
-            \item \textbf{Retangular ($N=127$):} menor atraso ($1{,}43\text{ ms}$), mas atenuação limitada a \textbf{40,99 dB}.
-            \item \textbf{Hamming ($N=253$)} vs \textbf{Hanning ($N=253$):} salto para \textbf{72,37 dB} e \textbf{80,63 dB}; Hanning oferece o \textbf{melhor custo-benefício}.
-            \item \textbf{Blackman ($N=379$):} maior rejeição (\textbf{81,73 dB}), melhor stopband (\textbf{71,04 dB}) e menor ripple (\textbf{0,004 dB}).
+            \item \textbf{Retangular ($N=127$):} menor atraso ($1{,}43\text{ ms}$), mas rejeição limitada a \textbf{20,60 dB} (teor. 21 dB).
+            \item \textbf{Hanning} vs \textbf{Hamming ($N=253$):} salto para \textbf{44,02 dB} (teor. 44) e \textbf{53,95 dB} (teor. 53) com ordem intermediária.
+            \item \textbf{Blackman ($N=379$):} maior rejeição (\textbf{71,04 dB} em Q15 / \textbf{75,29 dB} em \texttt{f64} vs 74 teor.) e menor ripple (\textbf{0,004 dB}).
         \end{itemize}
     \end{block}
 
-    \vspace{0.08cm}
+    \vspace{0.05cm}
 
     \begin{exampleblock}{Validação em Hardware na DE1-SoC (Ponto Fixo Q15.16)}
         \scriptsize
@@ -205,10 +205,10 @@
         \end{itemize}
     \end{exampleblock}
 
-    \vspace{0.08cm}
+    \vspace{0.05cm}
 
     \begin{alertblock}{Limitação Física: Piso de Quantização Q15.16}
         \scriptsize
-        Acima de $\sim 80\text{ dB}$, os 16 bits fracionários definem o piso espectral na FPGA — aproximando Hanning (80,6 dB) e Blackman (81,7 dB) em hardware.
+        Acima de $\sim 71\text{ dB}$, os 16 bits fracionários definem o piso espectral na FPGA (Blackman: 75,3 $\to$ 71,0 dB em $|H|$).
     \end{alertblock}
 \end{frame}

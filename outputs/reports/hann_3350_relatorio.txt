@@ -1,6 +1,6 @@
 # RELATORIO DE VALIDACAO NUMERICA — FILTRO FIR MORPHE (FPGA vs SOFTWARE)
-# gerado:        2026-12-03 20:52:00
-# bundle:        /home/alunopds/pbl3-pds/outputs/mrph/hann_3350.mrph
+# gerado:        2026-12-04 21:15:50
+# bundle:        outputs/mrph/hann_3350.mrph
 # bundle_saved:  2026-12-03 20:09:58
 # sinal_entrada: x[n] - SinalRuidoso.wav (352800 amostras, fs=44100 Hz)
 
@@ -49,13 +49,15 @@ amostras_|y|>1 (WAV):    42 (0.0119% — clipping apenas na gravacao .wav, nao n
 erro_espectral_max:      7.611899e-06
 erro_espectral_rms:      5.450266e-08
 snr_espectral_db:        69.39 dB
-atenuacao_ruido_fpga:    80.63 dB (f >= 4000 Hz)
-atenuacao_ruido_float:   83.63 dB (f >= 4000 Hz)
+pico_passband_fpga:      -41.48 dBFS (f <= 3000 Hz)
+pico_stopband_fpga:      -94.83 dBFS (f >= 3700 Hz)
+atenuacao_ruido_fpga:    53.36 dB (SB >= 3700 Hz vs PB <= 3000 Hz)
+atenuacao_ruido_float:   53.22 dB (SB >= 3700 Hz vs PB <= 3000 Hz)
 
 ## 7. RESPOSTA EM FREQUENCIA DO FILTRO H(f) (FLOAT64 vs Q15.16)
 erro_max_|Hq - Hflt|:    2.410418e-04
 erro_rms_|Hq - Hflt|:    7.220948e-05
-ripple_passband_float:   0.0268 dB (f <= 2914 Hz)
-ripple_passband_q1516:   0.0265 dB
-atten_stopband_float:    54.62 dB (f >= 3786 Hz)
-atten_stopband_q1516:    54.17 dB
+ripple_passband_float:   0.0711 dB (f <= 3000 Hz)
+ripple_passband_q1516:   0.0712 dB
+atten_stopband_float:    43.94 dB (f >= 3700 Hz)
+atten_stopband_q1516:    44.02 dB
